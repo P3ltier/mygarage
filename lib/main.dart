@@ -67,6 +67,19 @@ String? periksaCatatan(String jenis, String biayaRaw,
   return null;
 }
 
+/// Validasi kendaraan (urutan sesuai form): nama → merek → tahun → plat.
+String? periksaKendaraan(
+    String nama, String merek, String tahunRaw, String plat) {
+  if (nama.trim().isEmpty) return 'Nama kendaraan wajib diisi';
+  if (merek.trim().isEmpty) return 'Merek wajib diisi';
+  final tahun = int.tryParse(tahunRaw.trim());
+  if (tahun == null || tahun < 1900 || tahun > 2100) {
+    return 'Tahun harus angka 1900–2100';
+  }
+  if (plat.trim().isEmpty) return 'Nomor polisi wajib diisi';
+  return null;
+}
+
 /// K4 — status pengingat: MERAH bila >= 3 bulan sejak servis terakhir.
 (bool waktunyaServis, String keterangan) statusPengingat(
     DateTime? terakhir, DateTime hariIni) {
@@ -178,6 +191,7 @@ class InputField extends StatelessWidget {
     this.prefix,
     this.suffixIcon,
     this.keyboardType,
+    this.textCapitalization = TextCapitalization.none,
     this.pesanGalat,
     this.readOnly = false,
     this.onTap,
@@ -193,6 +207,7 @@ class InputField extends StatelessWidget {
   final String? prefix;
   final Icon? suffixIcon;
   final TextInputType? keyboardType;
+  final TextCapitalization textCapitalization;
   final String? pesanGalat;
   final bool readOnly;
   final VoidCallback? onTap;
@@ -229,6 +244,7 @@ class InputField extends StatelessWidget {
           controller: controller,
           validator: validator,
           keyboardType: keyboardType,
+          textCapitalization: textCapitalization,
           readOnly: readOnly,
           onTap: onTap,
           obscureText: obscure,
@@ -564,6 +580,8 @@ class _MyAppState extends State<MyApp> {
     await _navigatorKey.currentState!.push(MaterialPageRoute(
       builder: (_) => HalamanProfil(
         pengguna: _layanan.streamPengguna(uid: uid),
+        kendaraan: _layanan.streamKendaraan(),
+        simpanKendaraan: _layanan.simpanKendaraan,
         email: email,
         kirimReset: (e) =>
             FirebaseAuth.instance.sendPasswordResetEmail(email: e),
@@ -1609,13 +1627,45 @@ class _TombolAksi extends StatelessWidget {
 // ============================================================
 // H3 — TAMBAH CATATAN SERVIS (frame Figma + varian kesalahan)
 // ============================================================
-/// H5 Profil Akun: hanya baca + kirim tautan reset kata sandi.
+/// H5 Profil Akun: profil, ubah data kendaraan, dan kirim reset kata sandi.
 class HalamanProfil extends StatelessWidget {
-  const HalamanProfil(
-      {super.key, required this.pengguna, this.email, required this.kirimReset});
+  const HalamanProfil({
+    super.key,
+    required this.pengguna,
+    required this.kendaraan,
+    required this.simpanKendaraan,
+    this.email,
+    required this.kirimReset,
+  });
   final Stream<Pengguna?> pengguna;
+  final Stream<List<Kendaraan>> kendaraan;
+  final Future<void> Function(Kendaraan) simpanKendaraan;
   final String? email;
   final Future<void> Function(String email) kirimReset;
+
+  Future<void> _ubahKendaraan(BuildContext context, Kendaraan? awal) async {
+    final target = awal ??
+        Kendaraan(
+          idKendaraan: 'mobil-utama',
+          namaKendaraan: '',
+          merek: '',
+          tahun: 0,
+          platNomor: '',
+        );
+    final hasil = await Navigator.push<Kendaraan>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            HalamanUbahKendaraan(kendaraan: target, simpan: simpanKendaraan),
+      ),
+    );
+    if (hasil != null && context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+            content: Text('Data kendaraan disimpan'), backgroundColor: kHijau));
+    }
+  }
 
   Future<void> _gantiSandi(BuildContext context, String email) async {
     final pesan = ScaffoldMessenger.of(context);
@@ -1683,6 +1733,50 @@ class HalamanProfil extends StatelessWidget {
                       style:
                           const TextStyle(fontSize: 12, color: kTeksSekunder)),
                 const SizedBox(height: kJarakL),
+                Container(
+                  padding: const EdgeInsets.all(kJarakM),
+                  decoration: BoxDecoration(
+                    color: kCardBg,
+                    borderRadius: BorderRadius.circular(kRadius),
+                  ),
+                  child: StreamBuilder<List<Kendaraan>>(
+                    stream: kendaraan,
+                    builder: (context, kSnap) {
+                      final daftar = kSnap.data ?? const <Kendaraan>[];
+                      final k = daftar.isEmpty ? null : daftar.first;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Kendaraan',
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: kTeksUtama)),
+                          const SizedBox(height: 4),
+                          Text(
+                            k == null
+                                ? 'Belum ada data kendaraan'
+                                : '${k.namaKendaraan} · ${k.merek} ${k.tahun} · ${k.platNomor}',
+                            style: const TextStyle(
+                                fontSize: 12, color: kTeksSekunder),
+                          ),
+                          const SizedBox(height: kJarakS),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              key: const Key('ubah-kendaraan'),
+                              onPressed: () => _ubahKendaraan(context, k),
+                              child: Text(k == null
+                                  ? 'Isi Kendaraan'
+                                  : 'Ubah Kendaraan'),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: kJarakL),
                 TombolUtama(
                   key: const Key('ganti-sandi'),
                   label: 'Ganti Kata Sandi',
@@ -1692,6 +1786,151 @@ class HalamanProfil extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class HalamanUbahKendaraan extends StatefulWidget {
+  const HalamanUbahKendaraan({super.key, required this.kendaraan, this.simpan});
+  final Kendaraan kendaraan;
+
+  /// null = jalur test: form hanya mengembalikan kendaraan ke pemanggil.
+  final Future<void> Function(Kendaraan)? simpan;
+
+  @override
+  State<HalamanUbahKendaraan> createState() => _HalamanUbahKendaraanState();
+}
+
+class _HalamanUbahKendaraanState extends State<HalamanUbahKendaraan> {
+  final _nama = TextEditingController();
+  final _merek = TextEditingController();
+  final _tahun = TextEditingController();
+  final _plat = TextEditingController();
+  String? _galatNama;
+  String? _galatMerek;
+  String? _galatTahun;
+  String? _galatPlat;
+  bool _menyimpan = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final k = widget.kendaraan;
+    _nama.text = k.namaKendaraan;
+    _merek.text = k.merek;
+    _tahun.text = k.tahun == 0 ? '' : k.tahun.toString();
+    _plat.text = k.platNomor;
+  }
+
+  @override
+  void dispose() {
+    _nama.dispose();
+    _merek.dispose();
+    _tahun.dispose();
+    _plat.dispose();
+    super.dispose();
+  }
+
+  Future<void> _simpan() async {
+    final error =
+        periksaKendaraan(_nama.text, _merek.text, _tahun.text, _plat.text);
+    setState(() {
+      _galatNama = error == 'Nama kendaraan wajib diisi' ? error : null;
+      _galatMerek = error == 'Merek wajib diisi' ? error : null;
+      _galatTahun = error == 'Tahun harus angka 1900–2100' ? error : null;
+      _galatPlat = error == 'Nomor polisi wajib diisi' ? error : null;
+    });
+    if (error != null) return;
+    final baru = Kendaraan(
+      idKendaraan: widget.kendaraan.idKendaraan,
+      namaKendaraan: _nama.text.trim(),
+      merek: _merek.text.trim(),
+      tahun: int.parse(_tahun.text.trim()),
+      platNomor: _plat.text.trim().toUpperCase(),
+    );
+    final simpan = widget.simpan;
+    if (simpan != null) {
+      setState(() => _menyimpan = true);
+      try {
+        await simpan(baru);
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _menyimpan = false);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(
+              content: Text(
+                  'Data kendaraan gagal disimpan. Periksa koneksi lalu coba lagi.'),
+              backgroundColor: kMerah));
+        return;
+      }
+    }
+    if (mounted) Navigator.pop(context, baru);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: const MyAppBar(judul: 'Ubah Kendaraan', tampilkanKembali: true),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(kJarakM),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            InputField(
+              fieldKey: const Key('nama-kendaraan'),
+              controller: _nama,
+              label: 'Nama Kendaraan',
+              hint: 'cth: Mobil Harian / Motor Harian',
+              pesanGalat: _galatNama,
+            ),
+            const SizedBox(height: kJarakM),
+            InputField(
+              fieldKey: const Key('merek-kendaraan'),
+              controller: _merek,
+              label: 'Merek',
+              hint: 'cth: Toyota / Honda',
+              pesanGalat: _galatMerek,
+            ),
+            const SizedBox(height: kJarakM),
+            InputField(
+              fieldKey: const Key('tahun-kendaraan'),
+              controller: _tahun,
+              label: 'Tahun',
+              hint: 'cth: 2021',
+              keyboardType: TextInputType.number,
+              pesanGalat: _galatTahun,
+            ),
+            const SizedBox(height: kJarakM),
+            InputField(
+              fieldKey: const Key('plat-kendaraan'),
+              controller: _plat,
+              label: 'Nomor Polisi',
+              hint: 'cth: B 1234 XYZ',
+              textCapitalization: TextCapitalization.characters,
+              pesanGalat: _galatPlat,
+            ),
+            const SizedBox(height: kJarakL),
+            Row(
+              children: [
+                Expanded(
+                  child: TombolUtama(
+                      key: const Key('simpan-kendaraan'),
+                      label: 'Simpan',
+                      onPressed: _menyimpan ? null : _simpan),
+                ),
+                const SizedBox(width: kJarakM),
+                Expanded(
+                  child: TombolSekunder(
+                      key: const Key('batal-kendaraan'),
+                      label: 'Batal',
+                      onPressed: () => Navigator.pop(context)),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -20,6 +20,9 @@ abstract class LayananData {
 
   Stream<List<Kendaraan>> streamKendaraan();
 
+  /// Tulis ulang satu dokumen kendaraan (id = [Kendaraan.idKendaraan]).
+  Future<void> simpanKendaraan(Kendaraan k);
+
   /// Isi contoh sekali per pengguna agar demo indikator merah tetap bisa
   /// diperagakan pada akun baru.
   Future<void> isiCatatanAwalJikaKosong({
@@ -134,6 +137,11 @@ class LayananFirestore implements LayananData {
       .collection('kendaraan')
       .snapshots()
       .map((s) => s.docs.map((d) => Kendaraan.fromMap(d.data())).toList());
+
+  @override
+  Future<void> simpanKendaraan(Kendaraan k) async {
+    await _db.collection('kendaraan').doc(k.idKendaraan).set(k.toMap());
+  }
 
   @override
   Future<void> isiCatatanAwalJikaKosong({
@@ -272,6 +280,13 @@ class LayananMemori implements LayananData {
   @override
   Stream<List<Kendaraan>> streamKendaraan() =>
       _pantau(() => List.of(_kendaraan));
+
+  @override
+  Future<void> simpanKendaraan(Kendaraan k) async {
+    final i = _kendaraan.indexWhere((x) => x.idKendaraan == k.idKendaraan);
+    i < 0 ? _kendaraan.add(k) : _kendaraan[i] = k;
+    _berubah.add(null);
+  }
 
   @override
   Future<void> isiCatatanAwalJikaKosong({

@@ -219,6 +219,9 @@ class _LayananUji implements LayananData {
       Stream.value(daftarKendaraanAwal);
 
   @override
+  Future<void> simpanKendaraan(Kendaraan k) async {}
+
+  @override
   Future<void> isiCatatanAwalJikaKosong(
       {required String uid, required List<CatatanServis> awal}) async {}
 
@@ -261,6 +264,9 @@ class _LayananSatuListener implements LayananData {
     c.add(_kendaraan);
     return c.stream;
   }
+
+  @override
+  Future<void> simpanKendaraan(Kendaraan k) async {}
 
   @override
   Future<void> isiCatatanAwalJikaKosong(

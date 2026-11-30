@@ -367,6 +367,8 @@ void main() {
               idPengguna: 'u',
               namaLengkap: 'Anggaradyan',
               email: 'aang@mygarage.id')),
+          kendaraan: Stream.value(daftarKendaraanAwal),
+          simpanKendaraan: (_) async {},
           email: 'aang@mygarage.id',
           kirimReset: (e) async => dipanggil = e,
         ),
@@ -434,6 +436,99 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Ganti Oli Mesin'), findsOneWidget);
       expect(find.text('Ganti Aki'), findsOneWidget);
+    });
+  });
+
+  group('Unit test validasi kendaraan (periksaKendaraan)', () {
+    test('PK01 data lengkap valid → null', () {
+      expect(periksaKendaraan('Motor Harian', 'Honda', '2026', 'AB 1234 CD'),
+          isNull);
+    });
+
+    test('PK02 nama kosong ditolak', () {
+      expect(periksaKendaraan('   ', 'Honda', '2021', 'AB 1234 CD'),
+          'Nama kendaraan wajib diisi');
+    });
+
+    test('PK03 merek kosong ditolak', () {
+      expect(periksaKendaraan('Motor Harian', '', '2021', 'AB 1234 CD'),
+          'Merek wajib diisi');
+    });
+
+    test('PK04 plat kosong ditolak', () {
+      expect(periksaKendaraan('Motor Harian', 'Honda', '2021', '  '),
+          'Nomor polisi wajib diisi');
+    });
+
+    test('PK05 tahun bukan angka atau di luar 1900–2100 ditolak', () {
+      expect(periksaKendaraan('Motor Harian', 'Honda', 'abc', 'AB 1234 CD'),
+          'Tahun harus angka 1900–2100');
+      expect(periksaKendaraan('Motor Harian', 'Honda', '1800', 'AB 1234 CD'),
+          'Tahun harus angka 1900–2100');
+    });
+
+    test('PK06 tahun 2026 diterima', () {
+      expect(periksaKendaraan('Mobil Harian', 'Toyota', '2026', 'B 1234 XYZ'),
+          isNull);
+    });
+  });
+
+  group('Widget test — ubah kendaraan dari Profil', () {
+    testWidgets('V01 ubah kendaraan dari Profil langsung tampil di Beranda',
+        (tester) async {
+      final l = LayananMemori();
+      await l.simpanPenggunaSaatLogin(
+          uid: uidUji, email: 'aang@mygarage.id', namaLengkap: 'Anggaradyan');
+      await tester.pumpWidget(MyApp(sudahMasuk: true, layanan: l));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('profil')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('ubah-kendaraan')));
+      await tester.tap(find.byKey(const Key('ubah-kendaraan')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+          find.byKey(const Key('nama-kendaraan')), 'Motor Harian');
+      await tester.enterText(
+          find.byKey(const Key('merek-kendaraan')), 'Honda');
+      await tester.enterText(find.byKey(const Key('tahun-kendaraan')), '2021');
+      await tester.enterText(
+          find.byKey(const Key('plat-kendaraan')), 'ab 1234 cd');
+      await tester.ensureVisible(find.byKey(const Key('simpan-kendaraan')));
+      await tester.tap(find.byKey(const Key('simpan-kendaraan')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Motor Harian · Honda 2021 · AB 1234 CD'),
+          findsOneWidget);
+      await tester.tap(find.byKey(const Key('kembali')));
+      await tester.pumpAndSettle();
+      expect(find.text('Motor Harian · Honda 2021 · AB 1234 CD'),
+          findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('V02 plat kosong ditolak dan tetap di form Ubah Kendaraan',
+        (tester) async {
+      final l = LayananMemori();
+      await l.simpanPenggunaSaatLogin(
+          uid: uidUji, email: 'aang@mygarage.id', namaLengkap: 'Anggaradyan');
+      await tester.pumpWidget(MyApp(sudahMasuk: true, layanan: l));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('profil')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('ubah-kendaraan')));
+      await tester.tap(find.byKey(const Key('ubah-kendaraan')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('plat-kendaraan')), '');
+      await tester.ensureVisible(find.byKey(const Key('simpan-kendaraan')));
+      await tester.tap(find.byKey(const Key('simpan-kendaraan')));
+      await tester.pump();
+
+      expect(find.text('Nomor polisi wajib diisi'), findsOneWidget);
+      expect(find.text('Ubah Kendaraan'), findsOneWidget);
     });
   });
 }
