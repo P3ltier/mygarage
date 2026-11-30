@@ -524,14 +524,15 @@ class _MyAppState extends State<MyApp> {
     if (uid == _uid) return;
     _uid = uid;
     _streamPengguna = _layanan.streamPengguna(uid: uid);
-    _streamKendaraan = _layanan.streamKendaraan();
+    _streamKendaraan = _layanan.streamKendaraan(uid: uid);
     _streamCatatan = _layanan.streamCatatanSaya(uid: uid);
     _subKendaraan?.cancel();
     // Panggilan terpisah: .snapshots() Firestore hanya boleh satu listener,
     // sedangkan SapaanBeranda juga mendengarkan stream kendaraan.
-    _subKendaraan =
-        _layanan.streamKendaraan().listen((k) => _kendaraanTerkini = k);
-    _layanan.isiKendaraanAwalJikaKosong();
+    _subKendaraan = _layanan
+        .streamKendaraan(uid: uid)
+        .listen((k) => _kendaraanTerkini = k);
+    _layanan.isiKendaraanAwalJikaKosong(uid: uid);
     _layanan.isiCatatanAwalJikaKosong(
         uid: uid, awal: widget.seed ?? seedDefault);
   }
@@ -580,8 +581,8 @@ class _MyAppState extends State<MyApp> {
     await _navigatorKey.currentState!.push(MaterialPageRoute(
       builder: (_) => HalamanProfil(
         pengguna: _layanan.streamPengguna(uid: uid),
-        kendaraan: _layanan.streamKendaraan(),
-        simpanKendaraan: _layanan.simpanKendaraan,
+        kendaraan: _layanan.streamKendaraan(uid: uid),
+        simpanKendaraan: (k) => _layanan.simpanKendaraan(k, uid: uid),
         email: email,
         kirimReset: (e) =>
             FirebaseAuth.instance.sendPasswordResetEmail(email: e),

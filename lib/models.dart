@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Model 3 collection MyGarage — padanan users / rooms / reservations di modul.
-/// Doc ID: users = uid Auth · kendaraan = id_kendaraan · servis = auto-ID.
+/// Doc ID: users = uid Auth · kendaraan = uid Auth · servis = auto-ID.
 class Pengguna {
   Pengguna({
     required this.idPengguna,
@@ -41,6 +41,7 @@ class Pengguna {
 class Kendaraan {
   Kendaraan({
     required this.idKendaraan,
+    this.idPengguna,
     required this.namaKendaraan,
     required this.merek,
     required this.tahun,
@@ -48,6 +49,7 @@ class Kendaraan {
   });
 
   final String idKendaraan;
+  final String? idPengguna;
   final String namaKendaraan;
   final String merek;
   final int tahun;
@@ -55,6 +57,7 @@ class Kendaraan {
 
   Map<String, dynamic> toMap() => {
         'id_kendaraan': idKendaraan,
+        if (idPengguna != null) 'id_pengguna': idPengguna,
         'nama_kendaraan': namaKendaraan,
         'merek': merek,
         'tahun': tahun,
@@ -63,10 +66,20 @@ class Kendaraan {
 
   factory Kendaraan.fromMap(Map<String, dynamic> m) => Kendaraan(
         idKendaraan: m['id_kendaraan'] as String? ?? '',
+        idPengguna: m['id_pengguna'] as String?,
         namaKendaraan: m['nama_kendaraan'] as String? ?? '',
         merek: m['merek'] as String? ?? '',
         tahun: (m['tahun'] as num?)?.toInt() ?? 0,
         platNomor: m['plat_nomor'] as String? ?? '',
+      );
+
+  Kendaraan denganPemilik(String uid) => Kendaraan(
+        idKendaraan: idKendaraan,
+        idPengguna: uid,
+        namaKendaraan: namaKendaraan,
+        merek: merek,
+        tahun: tahun,
+        platNomor: platNomor,
       );
 }
 

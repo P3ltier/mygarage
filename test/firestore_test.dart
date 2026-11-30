@@ -39,6 +39,43 @@ void main() {
       expect(find.text('Mobil Harian · Toyota 2019 · B 1234 XYZ'),
           findsOneWidget);
     });
+
+    test('KDR01 kendaraan per akun: ubah uid a tidak mengubah uid b',
+        () async {
+      final l = LayananMemori();
+      await l.isiKendaraanAwalJikaKosong(uid: 'a');
+      await l.isiKendaraanAwalJikaKosong(uid: 'b');
+      await l.simpanKendaraan(
+        Kendaraan(
+          idKendaraan: 'mobil-utama',
+          namaKendaraan: 'Motor Harian',
+          merek: 'Honda',
+          tahun: 2022,
+          platNomor: 'D 9999 ZZ',
+        ),
+        uid: 'a',
+      );
+      final ka = await l.streamKendaraan(uid: 'a').first;
+      final kb = await l.streamKendaraan(uid: 'b').first;
+      expect(ka, hasLength(1));
+      expect(ka.single.namaKendaraan, 'Motor Harian');
+      expect(ka.single.platNomor, 'D 9999 ZZ');
+      expect(ka.single.idPengguna, 'a');
+      expect(kb, hasLength(1));
+      expect(kb.single.namaKendaraan, daftarKendaraanAwal.first.namaKendaraan);
+      expect(kb.single.platNomor, daftarKendaraanAwal.first.platNomor);
+      expect(kb.single.idPengguna, 'b');
+    });
+
+    test('KDR02 seed kendaraan menghasilkan 1 dokumen dengan idPengguna == uid '
+        'dan idKendaraan == mobil-utama', () async {
+      final l = LayananMemori();
+      await l.isiKendaraanAwalJikaKosong(uid: 'u1');
+      final daftar = await l.streamKendaraan(uid: 'u1').first;
+      expect(daftar, hasLength(1));
+      expect(daftar.single.idPengguna, 'u1');
+      expect(daftar.single.idKendaraan, 'mobil-utama');
+    });
   });
 
   group('Latihan 3 — simpan catatan dan tolak duplikat', () {
@@ -212,14 +249,14 @@ class _LayananUji implements LayananData {
       Stream.value(null);
 
   @override
-  Future<void> isiKendaraanAwalJikaKosong() async {}
+  Future<void> isiKendaraanAwalJikaKosong({required String uid}) async {}
 
   @override
-  Stream<List<Kendaraan>> streamKendaraan() =>
+  Stream<List<Kendaraan>> streamKendaraan({required String uid}) =>
       Stream.value(daftarKendaraanAwal);
 
   @override
-  Future<void> simpanKendaraan(Kendaraan k) async {}
+  Future<void> simpanKendaraan(Kendaraan k, {required String uid}) async {}
 
   @override
   Future<void> isiCatatanAwalJikaKosong(
@@ -255,10 +292,10 @@ class _LayananSatuListener implements LayananData {
       Stream.value(Pengguna(idPengguna: uid, namaLengkap: 'Test', email: 'a@b.c'));
 
   @override
-  Future<void> isiKendaraanAwalJikaKosong() async {}
+  Future<void> isiKendaraanAwalJikaKosong({required String uid}) async {}
 
   @override
-  Stream<List<Kendaraan>> streamKendaraan() {
+  Stream<List<Kendaraan>> streamKendaraan({required String uid}) {
     // single-subscription: listen kedua akan melempar StateError bila stream sama
     final c = StreamController<List<Kendaraan>>();
     c.add(_kendaraan);
@@ -266,7 +303,7 @@ class _LayananSatuListener implements LayananData {
   }
 
   @override
-  Future<void> simpanKendaraan(Kendaraan k) async {}
+  Future<void> simpanKendaraan(Kendaraan k, {required String uid}) async {}
 
   @override
   Future<void> isiCatatanAwalJikaKosong(

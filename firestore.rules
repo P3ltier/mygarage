@@ -12,8 +12,9 @@ service cloud.firestore {
       allow read, write: if sudahMasuk() && request.auth.uid == uid;
     }
 
-    match /kendaraan/{idKendaraan} {
-      allow read, write: if sudahMasuk();
+    // Doc ID = uid pengguna: satu kendaraan per akun.
+    match /kendaraan/{uid} {
+      allow read, write: if sudahMasuk() && request.auth.uid == uid;
     }
 
     match /servis/{idCatatan} {

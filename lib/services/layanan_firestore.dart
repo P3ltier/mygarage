@@ -16,12 +16,12 @@ abstract class LayananData {
   /// Dokumen users/{uid}; null bila belum ada (akun dibuat sebelum Firestore).
   Stream<Pengguna?> streamPengguna({required String uid});
 
-  Future<void> isiKendaraanAwalJikaKosong();
+  Future<void> isiKendaraanAwalJikaKosong({required String uid});
 
-  Stream<List<Kendaraan>> streamKendaraan();
+  Stream<List<Kendaraan>> streamKendaraan({required String uid});
 
-  /// Tulis ulang satu dokumen kendaraan (id = [Kendaraan.idKendaraan]).
-  Future<void> simpanKendaraan(Kendaraan k);
+  /// Tulis ulang dokumen kendaraan milik pengguna (doc ID = [uid]).
+  Future<void> simpanKendaraan(Kendaraan k, {required String uid});
 
   /// Isi contoh sekali per pengguna agar demo indikator merah tetap bisa
   /// diperagakan pada akun baru.
@@ -122,25 +122,26 @@ class LayananFirestore implements LayananData {
       .map((d) => d.exists ? Pengguna.fromMap(d.data()!) : null);
 
   @override
-  Future<void> isiKendaraanAwalJikaKosong() async {
-    final cek = await _db.collection('kendaraan').limit(1).get();
-    if (cek.docs.isNotEmpty) return;
-    final batch = _db.batch();
-    for (final k in daftarKendaraanAwal) {
-      batch.set(_db.collection('kendaraan').doc(k.idKendaraan), k.toMap());
-    }
-    await batch.commit();
+  Future<void> isiKendaraanAwalJikaKosong({required String uid}) async {
+    final ref = _db.collection('kendaraan').doc(uid);
+    if ((await ref.get()).exists) return;
+    await ref.set(daftarKendaraanAwal.first.denganPemilik(uid).toMap());
   }
 
   @override
-  Stream<List<Kendaraan>> streamKendaraan() => _db
+  Stream<List<Kendaraan>> streamKendaraan({required String uid}) => _db
       .collection('kendaraan')
+      .doc(uid)
       .snapshots()
-      .map((s) => s.docs.map((d) => Kendaraan.fromMap(d.data())).toList());
+      .map((d) =>
+          d.exists ? [Kendaraan.fromMap(d.data()!)] : const <Kendaraan>[]);
 
   @override
-  Future<void> simpanKendaraan(Kendaraan k) async {
-    await _db.collection('kendaraan').doc(k.idKendaraan).set(k.toMap());
+  Future<void> simpanKendaraan(Kendaraan k, {required String uid}) async {
+    await _db
+        .collection('kendaraan')
+        .doc(uid)
+        .set({...k.toMap(), 'id_pengguna': uid});
   }
 
   @override
@@ -244,9 +245,10 @@ class LayananFirestore implements LayananData {
 /// Pengganti Firestore saat widget test: semua data di memori.
 class LayananMemori implements LayananData {
   LayananMemori({List<Kendaraan>? kendaraan})
-      : _kendaraan = List.of(kendaraan ?? daftarKendaraanAwal);
+      : _templateKendaraan = List.of(kendaraan ?? daftarKendaraanAwal);
 
-  final List<Kendaraan> _kendaraan;
+  final List<Kendaraan> _templateKendaraan;
+  final _kendaraan = <String, Kendaraan>{}; // per uid
   final _pengguna = <String, Pengguna>{};
   final _catatan = <String, List<CatatanServis>>{}; // per uid
   final _sudahDitanam = <String>{};
@@ -275,16 +277,21 @@ class LayananMemori implements LayananData {
       _pantau(() => _pengguna[uid]);
 
   @override
-  Future<void> isiKendaraanAwalJikaKosong() async {}
+  Future<void> isiKendaraanAwalJikaKosong({required String uid}) async {
+    if (_templateKendaraan.isEmpty || _kendaraan.containsKey(uid)) return;
+    _kendaraan[uid] = _templateKendaraan.first.denganPemilik(uid);
+    _berubah.add(null);
+  }
 
   @override
-  Stream<List<Kendaraan>> streamKendaraan() =>
-      _pantau(() => List.of(_kendaraan));
+  Stream<List<Kendaraan>> streamKendaraan({required String uid}) => _pantau(() {
+        final k = _kendaraan[uid];
+        return k == null ? const <Kendaraan>[] : [k];
+      });
 
   @override
-  Future<void> simpanKendaraan(Kendaraan k) async {
-    final i = _kendaraan.indexWhere((x) => x.idKendaraan == k.idKendaraan);
-    i < 0 ? _kendaraan.add(k) : _kendaraan[i] = k;
+  Future<void> simpanKendaraan(Kendaraan k, {required String uid}) async {
+    _kendaraan[uid] = k.denganPemilik(uid);
     _berubah.add(null);
   }
 

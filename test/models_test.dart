@@ -17,6 +17,10 @@ void main() {
 
     final k = daftarKendaraanAwal.first;
     expect(Kendaraan.fromMap(k.toMap()).toMap(), k.toMap());
+    expect(k.toMap().containsKey('id_pengguna'), isFalse);
+    final kMilik = k.denganPemilik('uid1');
+    expect(Kendaraan.fromMap(kMilik.toMap()).idPengguna, 'uid1');
+    expect(Kendaraan.fromMap(kMilik.toMap()).toMap(), kMilik.toMap());
 
     final c = CatatanServis(
         jenis: 'Ganti Oli',
