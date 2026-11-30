@@ -27,7 +27,7 @@ Pemilik kendaraan saat ini mengandalkan nota kertas yang mudah hilang dan ingata
 
 - **Ringkasan di Beranda**: total biaya, jumlah servis, dan tanggal servis terakhir — dihitung dari data pengguna yang sedang tampil.
 - **Cari & filter Riwayat**: pencarian nama perbaikan serta filter bulan/tahun di sisi klien. Bila tidak ada yang cocok, tampil keadaan "Tidak ada catatan yang cocok" dengan tombol **Reset filter** (berbeda dari keadaan "Belum ada catatan servis").
-- **Profil akun**: nama, email, tanggal bergabung, dan tombol **Ganti Kata Sandi** (tautan reset dikirim ke email akun). Dibuka dari ikon profil di app bar (mobile) atau menu Profil di sidebar (web). Kartu **Kendaraan** di halaman ini bisa diubah — nama mobil/motor, merek, tahun, nomor polisi — dan hasilnya langsung tampil di Beranda.
+- **Profil akun**: nama, email, tanggal bergabung, dan tombol **Ganti Kata Sandi** (tautan reset dikirim ke email akun). Dibuka dari ikon profil di app bar (mobile) atau menu Profil di sidebar (web). Kartu **Kendaraan** di halaman ini bisa diubah — nama mobil/motor, merek, tahun, nomor polisi — dan hasilnya langsung tampil di Beranda. Satu kendaraan per akun (`kendaraan/{uid}`), terpisah dari akun lain.
 
 ## Screenshot
 
@@ -55,12 +55,13 @@ users/{uid}                     Doc ID = uid Firebase Authentication
   peran:         string
   dibuat_pada:   timestamp
 
-kendaraan/{id_kendaraan}        master data, di-seed otomatis sekali
-  id_kendaraan:  string
+kendaraan/{uid}                 Doc ID = uid Auth: satu kendaraan per akun
+  id_kendaraan:  string         (nilai tetap 'mobil-utama', id logis)
   nama_kendaraan:string
   merek:         string
   tahun:         number
   plat_nomor:    string
+  id_pengguna:   string         <- pemilik; rules hanya izinkan uid == doc ID
 
 servis/{id_catatan}             Doc ID = id_catatan (seed: {uid}_{id_catatan})
   id_catatan:    number
@@ -98,8 +99,9 @@ service cloud.firestore {
     match /users/{uid} {
       allow read, write: if sudahMasuk() && request.auth.uid == uid;
     }
-    match /kendaraan/{idKendaraan} {
-      allow read, write: if sudahMasuk();
+    // Doc ID = uid pengguna: satu kendaraan per akun.
+    match /kendaraan/{uid} {
+      allow read, write: if sudahMasuk() && request.auth.uid == uid;
     }
     match /servis/{idCatatan} {
       allow create: if pemilik(request.resource.data);
@@ -126,7 +128,7 @@ MyGarage tidak punya alur persetujuan seperti status "Menunggu" pada studi kasus
 | `lib/models.dart` | Model `Pengguna`, `Kendaraan`, `CatatanServis` + `toMap`/`fromMap` |
 | `lib/services/layanan_firestore.dart` | Satu pintu ke database: `LayananData` (abstrak), `LayananFirestore`, `LayananMemori` (untuk widget test tanpa Firebase) |
 | `firestore.rules` | Security Rules yang dipublikasi di Console |
-| `test/` | 69 test: unit aturan validasi (termasuk kilometer), unit auth, form K01–K14, status pengingat, layanan Firestore (F01–F12), ubah/hapus (U01–U08), ringkasan + cari/filter (R01–R04), profil (P01–P02), kendaraan (PK01–PK06, V01–V02), model, golden screenshot |
+| `test/` | 71 test: unit aturan validasi (termasuk kilometer), unit auth, form K01–K14, status pengingat, layanan Firestore (F01–F12), kendaraan per akun (KDR01–KDR02), ubah/hapus (U01–U08), ringkasan + cari/filter (R01–R04), profil (P01–P02), kendaraan (PK01–PK06, V01–V02), model, golden screenshot |
 
 ## Cara menjalankan
 
@@ -142,10 +144,10 @@ Untuk melihat tampilan mobile di browser: Chrome → F12 → Toggle device toolb
 
 ```bash
 flutter analyze   # No issues found
-flutter test      # 69 kasus, semua lulus
+flutter test      # 71 kasus, semua lulus
 ```
 
-Rincian: 8 unit `periksaCatatan` (termasuk kilometer) · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 12 widget form K01–K12 · 2 widget form K13–K14 (kilometer) · 6 unit `periksaKendaraan` PK01–PK06 · 12 test Firestore F01–F12 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 2 widget profil P01–P02 · 2 widget ubah kendaraan V01–V02 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
+Rincian: 8 unit `periksaCatatan` (termasuk kilometer) · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 12 widget form K01–K12 · 2 widget form K13–K14 (kilometer) · 6 unit `periksaKendaraan` PK01–PK06 · 12 test Firestore F01–F12 · 2 unit kendaraan per akun KDR01–KDR02 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 2 widget profil P01–P02 · 2 widget ubah kendaraan V01–V02 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
 
 ### Tabel uji Cloud Firestore
 
