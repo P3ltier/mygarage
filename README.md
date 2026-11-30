@@ -9,6 +9,7 @@
 | Mata kuliah | Mobile and Web Application Development — UNISBANK, Ganjil 2026/2027 |
 | Platform | Mobile + Web (Flutter cross-platform) |
 | Wireframe | [2201650002 - MyGarage - Wireframe (Figma)](https://www.figma.com/design/S5iVPGaOGy1oqVoXQYsrmH/2201650002-MyGarage-Wireframe) |
+| Demo web | https://mygarage-b7458.web.app (Firebase Hosting) |
 
 ## Deskripsi
 
@@ -39,6 +40,7 @@ Pemilik kendaraan saat ini mengandalkan nota kertas yang mudah hilang dan ingata
 
 - **Flutter + Dart** — UI dan logika (satu basis kode untuk Android & web)
 - **Firebase Spark (gratis)** — Authentication (email/password) + **Cloud Firestore** (`cloud_firestore` 7.1.0) untuk seluruh data
+- **Firebase Hosting** — versi web (`build/web`) dideploy di https://mygarage-b7458.web.app; konfigurasi di `firebase.json` (SPA rewrite `** → /index.html`, header `no-cache` untuk `index.html`/`flutter_bootstrap.js`/`main.dart.js` agar deploy baru langsung terlihat)
 - **Figma** — wireframe & style guide (#0D47A1 navy, Inter 24/18/14/12, radius 10, target sentuh 48 px)
 - **GitHub** — versi kode
 
@@ -128,15 +130,21 @@ MyGarage tidak punya alur persetujuan seperti status "Menunggu" pada studi kasus
 | `lib/models.dart` | Model `Pengguna`, `Kendaraan`, `CatatanServis` + `toMap`/`fromMap` |
 | `lib/services/layanan_firestore.dart` | Satu pintu ke database: `LayananData` (abstrak), `LayananFirestore`, `LayananMemori` (untuk widget test tanpa Firebase) |
 | `firestore.rules` | Security Rules yang dipublikasi di Console |
+| `firebase.json`, `.firebaserc` | Konfigurasi Firebase Hosting + pin project `mygarage-b7458` |
 | `test/` | 71 test: unit aturan validasi (termasuk kilometer), unit auth, form K01–K14, status pengingat, layanan Firestore (F01–F12), kendaraan per akun (KDR01–KDR02), ubah/hapus (U01–U08), ringkasan + cari/filter (R01–R04), profil (P01–P02), kendaraan (PK01–PK06, V01–V02), model, golden screenshot |
 
 ## Cara menjalankan
 
 ```bash
 flutter pub get
-flutter run -d chrome --web-port 8080   # versi web
-flutter run                             # pilih device/emulator Android
+flutter run -d chrome --web-port 8080   # versi web (target yang sudah dikonfigurasi)
+
+# Deploy ulang versi web
+flutter build web --release
+firebase deploy --only hosting --project mygarage-b7458
 ```
+
+**Android:** `lib/firebase_options.dart` saat ini hanya memuat konfigurasi web, jadi menjalankan di emulator/perangkat Android perlu `flutterfire configure` (menghasilkan opsi Android + `android/app/google-services.json`) lebih dulu — tanpa itu aplikasi berhenti saat inisialisasi Firebase.
 
 Untuk melihat tampilan mobile di browser: Chrome → F12 → Toggle device toolbar (Ctrl+Shift+M) → ukuran 412x917.
 
