@@ -306,4 +306,61 @@ void main() {
       expect(hasil!.jenis, 'Ganti Oli Mesin');
     });
   });
+
+  group('Widget test — ringkasan Beranda + cari/filter Riwayat', () {
+    Future<void> bukaRiwayat(WidgetTester tester) async {
+      await tester.pumpWidget(const MyApp(sudahMasuk: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Riwayat Servis'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('R01 Beranda menampilkan total biaya, jumlah, servis terakhir',
+        (tester) async {
+      await tester.pumpWidget(const MyApp(sudahMasuk: true));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ringkasan-beranda')), findsOneWidget);
+      expect(find.text('Total Biaya'), findsOneWidget);
+      expect(find.text('Rp 1.250.000'), findsOneWidget);
+      expect(find.text('Jumlah Servis'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('Servis Terakhir'), findsOneWidget);
+      expect(find.text('12 Jul 2026'), findsWidgets);
+    });
+
+    testWidgets('R02 cari "oli" hanya menyisakan Ganti Oli Mesin',
+        (tester) async {
+      await bukaRiwayat(tester);
+      await tester.enterText(find.byKey(const Key('cari-riwayat')), 'oli');
+      await tester.pump();
+      expect(find.text('Ganti Oli Mesin'), findsOneWidget);
+      expect(find.text('Ganti Aki'), findsNothing);
+    });
+
+    testWidgets('R03 filter bulan Mei hanya menyisakan Ganti Aki',
+        (tester) async {
+      await bukaRiwayat(tester);
+      await tester.tap(find.byKey(const Key('filter-bulan')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mei').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Ganti Aki'), findsOneWidget);
+      expect(find.text('Ganti Oli Mesin'), findsNothing);
+      expect(find.text('Balancing Ban'), findsNothing);
+    });
+
+    testWidgets('R04 tidak ada yang cocok → keadaan kosong-filter, Reset '
+        'mengembalikan daftar', (tester) async {
+      await bukaRiwayat(tester);
+      await tester.enterText(find.byKey(const Key('cari-riwayat')), 'zzz');
+      await tester.pump();
+      expect(find.byKey(const Key('kosong-filter')), findsOneWidget);
+      expect(find.text('Tidak ada catatan yang cocok'), findsOneWidget);
+      expect(find.byKey(const Key('tambah')), findsNothing);
+      await tester.tap(find.byKey(const Key('reset-filter')));
+      await tester.pumpAndSettle();
+      expect(find.text('Ganti Oli Mesin'), findsOneWidget);
+      expect(find.text('Ganti Aki'), findsOneWidget);
+    });
+  });
 }

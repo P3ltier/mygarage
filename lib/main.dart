@@ -1059,6 +1059,47 @@ class KontenBeranda extends StatelessWidget {
       ),
     );
 
+    // Ringkasan: total biaya, jumlah, dan tanggal servis terakhir.
+    final totalBiaya = catatan.fold<int>(0, (s, c) => s + c.biaya);
+    Widget stat(String label, String nilai) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  style: const TextStyle(fontSize: 12, color: kTeksSekunder)),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(nilai,
+                    style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: kTeksUtama)),
+              ),
+            ],
+          ),
+        );
+    final ringkasan = Container(
+      key: const Key('ringkasan-beranda'),
+      padding: const EdgeInsets.all(kJarakM),
+      decoration: BoxDecoration(
+        color: kCardBg,
+        borderRadius: BorderRadius.circular(kRadius),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          stat('Total Biaya', formatRupiah(totalBiaya)),
+          const SizedBox(width: kJarakS),
+          stat('Jumlah Servis', '${catatan.length}'),
+          const SizedBox(width: kJarakS),
+          stat('Servis Terakhir',
+              terakhir == null ? '—' : formatTanggal(terakhir)),
+        ],
+      ),
+    );
+
     if (web) {
       return SingleChildScrollView(
         child: Padding(
@@ -1072,6 +1113,8 @@ class KontenBeranda extends StatelessWidget {
                   children: [
                     ?sapaan,
                     kartuStatus,
+                    const SizedBox(height: kJarakM),
+                    ringkasan,
                     const SizedBox(height: kJarakM),
                     TombolUtama(
                         key: const Key('tambah'),
@@ -1137,6 +1180,8 @@ class KontenBeranda extends StatelessWidget {
           children: [
             ?sapaan,
             kartuStatus,
+            const SizedBox(height: kJarakM),
+            ringkasan,
             const SizedBox(height: kJarakM),
             TombolUtama(
                 key: const Key('tambah'), label: 'Tambah Servis', onPressed: onTambah),
@@ -1222,7 +1267,7 @@ class _PesanData extends StatelessWidget {
 // ============================================================
 // H4 — RIWAYAT SERVIS (+ keadaan kosong)
 // ============================================================
-class KontenRiwayat extends StatelessWidget {
+class KontenRiwayat extends StatefulWidget {
   const KontenRiwayat(
       {super.key,
       required this.catatan,
@@ -1235,7 +1280,34 @@ class KontenRiwayat extends StatelessWidget {
   final ValueChanged<CatatanServis> onHapus;
 
   @override
+  State<KontenRiwayat> createState() => _KontenRiwayatState();
+}
+
+class _KontenRiwayatState extends State<KontenRiwayat> {
+  final _cari = TextEditingController();
+  String _kunci = '';
+  int? _bulanPilih; // bukan `_bulan`: nama itu dipakai daftar nama bulan global
+  int? _tahun;
+
+  @override
+  void dispose() {
+    _cari.dispose();
+    super.dispose();
+  }
+
+  void _reset() => setState(() {
+        _cari.clear();
+        _kunci = '';
+        _bulanPilih = null;
+        _tahun = null;
+      });
+
+  @override
   Widget build(BuildContext context) {
+    final catatan = widget.catatan;
+    final onTambah = widget.onTambah;
+    final onUbah = widget.onUbah;
+    final onHapus = widget.onHapus;
     if (catatan.isEmpty) {
       return Center(
         child: Column(
@@ -1265,16 +1337,105 @@ class KontenRiwayat extends StatelessWidget {
       );
     }
 
-    final urutTerbaru = [...catatan]
-      ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+    // Cari + filter di sisi klien atas daftar yang sudah dikirim stream.
+    final daftarTahun = {for (final c in catatan) c.tanggal.year}.toList()
+      ..sort((a, b) => b.compareTo(a));
+    // Tahun terpilih bisa hilang setelah catatan terakhirnya dihapus.
+    final tahun = daftarTahun.contains(_tahun) ? _tahun : null;
+    final kunci = _kunci.trim().toLowerCase();
+    final urutTerbaru = [
+      for (final c in catatan)
+        if (c.jenis.toLowerCase().contains(kunci) &&
+            (_bulanPilih == null || c.tanggal.month == _bulanPilih) &&
+            (tahun == null || c.tanggal.year == tahun))
+          c
+    ]..sort((a, b) => b.tanggal.compareTo(a.tanggal));
 
     final bool web = MediaQuery.of(context).size.width >= 900;
+
+    final cari = TextField(
+      key: const Key('cari-riwayat'),
+      controller: _cari,
+      onChanged: (v) => setState(() => _kunci = v),
+      decoration: const InputDecoration(
+        hintText: 'Cari nama perbaikan',
+        prefixIcon: Icon(Icons.search),
+        isDense: true,
+      ),
+    );
+    final filterBulan = DropdownButtonFormField<int>(
+      key: const Key('filter-bulan'),
+      initialValue: _bulanPilih,
+      isExpanded: true,
+      isDense: true,
+      items: [
+        const DropdownMenuItem(value: null, child: Text('Semua bulan')),
+        for (var b = 1; b <= 12; b++)
+          DropdownMenuItem(value: b, child: Text(_bulan[b - 1])),
+      ],
+      onChanged: (v) => setState(() => _bulanPilih = v),
+    );
+    final filterTahun = DropdownButtonFormField<int>(
+      key: const Key('filter-tahun'),
+      initialValue: tahun,
+      isExpanded: true,
+      isDense: true,
+      items: [
+        const DropdownMenuItem(value: null, child: Text('Semua tahun')),
+        for (final t in daftarTahun)
+          DropdownMenuItem(value: t, child: Text('$t')),
+      ],
+      onChanged: (v) => setState(() => _tahun = v),
+    );
+
+    final Widget? kosongFilter = urutTerbaru.isNotEmpty
+        ? null
+        : Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.search_off, size: 48, color: kTeksSekunder),
+                const SizedBox(height: kJarakM),
+                const Text('Tidak ada catatan yang cocok',
+                    key: Key('kosong-filter'),
+                    style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: kTeksUtama)),
+                const SizedBox(height: 4),
+                const Text('Ubah kata kunci atau filter.',
+                    style: TextStyle(fontSize: 12, color: kTeksSekunder)),
+                const SizedBox(height: kJarakS),
+                TextButton(
+                    key: const Key('reset-filter'),
+                    onPressed: _reset,
+                    child: const Text('Reset filter')),
+              ],
+            ),
+          );
+
     if (web) {
       // Web: kartu menjadi tabel (header #F5F5F5), data sama dengan mobile
-      return SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(kJarakL),
-          child: Table(
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(kJarakL, kJarakL, kJarakL, 0),
+            child: Row(
+              children: [
+                Expanded(child: cari),
+                const SizedBox(width: kJarakM),
+                SizedBox(width: 180, child: filterBulan),
+                const SizedBox(width: kJarakM),
+                SizedBox(width: 150, child: filterTahun),
+              ],
+            ),
+          ),
+          Expanded(
+            child: kosongFilter ??
+                SingleChildScrollView(
+                  child: Padding(
+                    padding: const EdgeInsets.all(kJarakL),
+                    child: Table(
             border: TableBorder.all(color: kGaris),
             defaultVerticalAlignment: TableCellVerticalAlignment.middle,
             columnWidths: const {
@@ -1324,18 +1485,44 @@ class KontenRiwayat extends StatelessWidget {
                 ]),
             ],
           ),
-        ),
+                  ),
+                ),
+          ),
+        ],
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(kJarakM),
-      itemCount: urutTerbaru.length,
-      separatorBuilder: (_, _) => const SizedBox(height: kJarakM),
-      itemBuilder: (_, i) => KartuRiwayat(
-          catatan: urutTerbaru[i],
-          onUbah: () => onUbah(urutTerbaru[i]),
-          onHapus: () => onHapus(urutTerbaru[i])),
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(kJarakM, kJarakM, kJarakM, 0),
+          child: Column(
+            children: [
+              cari,
+              const SizedBox(height: kJarakS),
+              Row(
+                children: [
+                  Expanded(child: filterBulan),
+                  const SizedBox(width: kJarakS),
+                  Expanded(child: filterTahun),
+                ],
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: kosongFilter ??
+              ListView.separated(
+                padding: const EdgeInsets.all(kJarakM),
+                itemCount: urutTerbaru.length,
+                separatorBuilder: (_, _) => const SizedBox(height: kJarakM),
+                itemBuilder: (_, i) => KartuRiwayat(
+                    catatan: urutTerbaru[i],
+                    onUbah: () => onUbah(urutTerbaru[i]),
+                    onHapus: () => onHapus(urutTerbaru[i])),
+              ),
+        ),
+      ],
     );
   }
 }

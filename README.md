@@ -23,6 +23,11 @@ Pemilik kendaraan saat ini mengandalkan nota kertas yang mudah hilang dan ingata
 - **K5 — Responsif** (SHOULD): versi web memakai sidebar + tabel; versi mobile memakai bottom navigation + kartu.
 - **K6 — Push Notification** (WON'T): sengaja tidak dibuat (melanggar batasan Firebase Spark tanpa billing).
 
+### Peningkatan setelah MVP
+
+- **Ringkasan di Beranda**: total biaya, jumlah servis, dan tanggal servis terakhir — dihitung dari data pengguna yang sedang tampil.
+- **Cari & filter Riwayat**: pencarian nama perbaikan serta filter bulan/tahun di sisi klien. Bila tidak ada yang cocok, tampil keadaan "Tidak ada catatan yang cocok" dengan tombol **Reset filter** (berbeda dari keadaan "Belum ada catatan servis").
+
 ## Screenshot
 
 | Login | Beranda | Form Tambah | Riwayat Servis |
@@ -116,11 +121,11 @@ MyGarage tidak punya alur persetujuan seperti status "Menunggu" pada studi kasus
 
 | Berkas | Isi |
 |---|---|
-| `lib/main.dart` | UI: Login, Beranda, Riwayat, Form Tambah/Ubah, navigasi mobile & web |
+| `lib/main.dart` | UI: Login, Beranda (ringkasan), Riwayat (cari/filter), Form Tambah/Ubah, navigasi mobile & web |
 | `lib/models.dart` | Model `Pengguna`, `Kendaraan`, `CatatanServis` + `toMap`/`fromMap` |
 | `lib/services/layanan_firestore.dart` | Satu pintu ke database: `LayananData` (abstrak), `LayananFirestore`, `LayananMemori` (untuk widget test tanpa Firebase) |
 | `firestore.rules` | Security Rules yang dipublikasi di Console |
-| `test/` | 50 test: unit aturan validasi, unit auth, form K01–K12, status pengingat, layanan Firestore (F01–F12), ubah/hapus (U01–U08), model, golden screenshot |
+| `test/` | 54 test: unit aturan validasi, unit auth, form K01–K12, status pengingat, layanan Firestore (F01–F12), ubah/hapus (U01–U08), ringkasan + cari/filter (R01–R04), model, golden screenshot |
 
 ## Cara menjalankan
 
@@ -136,10 +141,10 @@ Untuk melihat tampilan mobile di browser: Chrome → F12 → Toggle device toolb
 
 ```bash
 flutter analyze   # No issues found
-flutter test      # 50 kasus, semua lulus
+flutter test      # 54 kasus, semua lulus
 ```
 
-Rincian: 5 unit `periksaCatatan` · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 12 widget form K01–K12 · 12 test Firestore F01–F12 · 8 test ubah/hapus U01–U08 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
+Rincian: 5 unit `periksaCatatan` · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 12 widget form K01–K12 · 12 test Firestore F01–F12 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
 
 ### Tabel uji Cloud Firestore
 
