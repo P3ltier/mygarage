@@ -49,15 +49,21 @@ String formatRupiah(int n) => 'Rp ${_titikRibuan(n)}';
 String formatKilometer(int n) => _titikRibuan(n);
 
 /// Aturan validasi catatan servis (urutan sesuai form):
-/// jenis wajib → biaya wajib → angka > 0.
+/// jenis wajib → biaya wajib → angka > 0 → kilometer (opsional) angka >= 0.
 /// Biaya servis tidak diberi plafon — nilai uang nyata tidak dibatasi.
-String? periksaCatatan(String jenis, String biayaRaw) {
+String? periksaCatatan(String jenis, String biayaRaw,
+    [String kilometerRaw = '']) {
   final jenisBersih = jenis.trim();
   if (jenisBersih.isEmpty) return 'Jenis perbaikan wajib diisi';
   final biayaStr = biayaRaw.trim().replaceAll('.', '');
   if (biayaStr.isEmpty) return 'Biaya wajib diisi';
   final biaya = double.tryParse(biayaStr);
   if (biaya == null || biaya <= 0) return 'Biaya harus angka lebih dari 0';
+  final kmStr = kilometerRaw.trim().replaceAll('.', '');
+  final km = int.tryParse(kmStr);
+  if (kmStr.isNotEmpty && (km == null || km < 0)) {
+    return 'Kilometer harus angka 0 atau lebih';
+  }
   return null;
 }
 
@@ -551,6 +557,20 @@ class _MyAppState extends State<MyApp> {
       ));
   }
 
+  /// Stream baru (bukan _streamPengguna): .snapshots() hanya satu listener.
+  Future<void> _bukaProfil(String? email) async {
+    final uid = _uid;
+    if (uid == null) return;
+    await _navigatorKey.currentState!.push(MaterialPageRoute(
+      builder: (_) => HalamanProfil(
+        pengguna: _layanan.streamPengguna(uid: uid),
+        email: email,
+        kirimReset: (e) =>
+            FirebaseAuth.instance.sendPasswordResetEmail(email: e),
+      ),
+    ));
+  }
+
   void _pesan(String teks, Color warna) {
     _scaffoldKey.currentState
       ?..hideCurrentSnackBar()
@@ -668,6 +688,12 @@ class _MyAppState extends State<MyApp> {
             judul: _tab == 0 ? 'MyGarage' : 'Riwayat Servis',
             actions: [
               IconButton(
+                key: const Key('profil'),
+                tooltip: 'Profil',
+                icon: const Icon(Icons.person_outline),
+                onPressed: () => _bukaProfil(email),
+              ),
+              IconButton(
                 key: const Key('keluar'),
                 tooltip: 'Keluar',
                 icon: const Icon(Icons.logout),
@@ -705,7 +731,8 @@ class _MyAppState extends State<MyApp> {
                       () => setState(() => _tab = 0)),
                   _menuWeb(Icons.receipt_long_outlined, 'Riwayat Servis',
                       _tab == 1, () => setState(() => _tab = 1)),
-                  _menuWeb(Icons.person_outline, 'Profil', false, null),
+                  _menuWeb(Icons.person_outline, 'Profil', false,
+                      () => _bukaProfil(email)),
                   const Spacer(),
                   _menuWeb(Icons.logout, 'Keluar', false, _keluar),
                 ],
@@ -1582,6 +1609,94 @@ class _TombolAksi extends StatelessWidget {
 // ============================================================
 // H3 — TAMBAH CATATAN SERVIS (frame Figma + varian kesalahan)
 // ============================================================
+/// H5 Profil Akun: hanya baca + kirim tautan reset kata sandi.
+class HalamanProfil extends StatelessWidget {
+  const HalamanProfil(
+      {super.key, required this.pengguna, this.email, required this.kirimReset});
+  final Stream<Pengguna?> pengguna;
+  final String? email;
+  final Future<void> Function(String email) kirimReset;
+
+  Future<void> _gantiSandi(BuildContext context, String email) async {
+    final pesan = ScaffoldMessenger.of(context);
+    void tampil(String teks, Color warna) => pesan
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(teks), backgroundColor: warna));
+    if (email.isEmpty) return tampil('Email akun tidak ditemukan.', kMerah);
+    try {
+      await kirimReset(email);
+      if (!context.mounted) return;
+      tampil('Tautan reset kata sandi dikirim ke $email. Periksa kotak masuk.',
+          kHijau);
+    } catch (_) {
+      if (!context.mounted) return;
+      tampil('Gagal mengirim tautan reset. Periksa koneksi lalu coba lagi.',
+          kMerah);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: const MyAppBar(judul: 'Profil Akun', tampilkanKembali: true),
+      body: StreamBuilder<Pengguna?>(
+        stream: pengguna,
+        builder: (context, snap) {
+          final p = snap.data;
+          final nama = (p?.namaLengkap ?? '').isEmpty ? '—' : p!.namaLengkap;
+          final emailAkun =
+              (p?.email ?? '').isNotEmpty ? p!.email : (email ?? '');
+          final dibuat = p?.dibuatPada;
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(kJarakM),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: CircleAvatar(
+                    radius: 32,
+                    backgroundColor: kPrimer,
+                    child: Text(nama.characters.first.toUpperCase(),
+                        style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white)),
+                  ),
+                ),
+                const SizedBox(height: kJarakM),
+                Text(nama,
+                    key: const Key('profil-nama'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: kTeksUtama)),
+                const SizedBox(height: 4),
+                Text(emailAkun,
+                    key: const Key('profil-email'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12, color: kTeksSekunder)),
+                if (dibuat != null)
+                  Text('Bergabung sejak ${formatTanggal(dibuat)}',
+                      key: const Key('profil-bergabung'),
+                      textAlign: TextAlign.center,
+                      style:
+                          const TextStyle(fontSize: 12, color: kTeksSekunder)),
+                const SizedBox(height: kJarakL),
+                TombolUtama(
+                  key: const Key('ganti-sandi'),
+                  label: 'Ganti Kata Sandi',
+                  onPressed: () => _gantiSandi(context, emailAkun),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
 class HalamanTambahCatatan extends StatefulWidget {
   const HalamanTambahCatatan(
       {super.key, this.edit, this.kendaraan = const [], this.simpan});
@@ -1604,6 +1719,7 @@ class _HalamanTambahCatatanState extends State<HalamanTambahCatatan> {
   DateTime? _tanggal;
   String? _galatJenis;
   String? _galatBiaya;
+  String? _galatKilometer;
   String? _idKendaraan;
   bool _menyimpan = false;
 
@@ -1642,9 +1758,11 @@ class _HalamanTambahCatatanState extends State<HalamanTambahCatatan> {
   }
 
   Future<void> _simpan() async {
-    final error = periksaCatatan(_jenis.text, _biaya.text);
+    final error = periksaCatatan(_jenis.text, _biaya.text, _kilometer.text);
     setState(() {
       _galatJenis = error == 'Jenis perbaikan wajib diisi' ? error : null;
+      _galatKilometer =
+          error == 'Kilometer harus angka 0 atau lebih' ? error : null;
       _galatBiaya = (error == 'Biaya wajib diisi' ||
               error == 'Biaya harus angka lebih dari 0')
           ? error
@@ -1756,6 +1874,7 @@ class _HalamanTambahCatatanState extends State<HalamanTambahCatatan> {
                 label: 'Kilometer',
                 hint: '78.678',
                 keyboardType: TextInputType.number,
+                pesanGalat: _galatKilometer,
               ),
               const SizedBox(height: kJarakM),
               InputField(

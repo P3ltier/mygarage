@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mygarage/main.dart';
+import 'package:mygarage/services/layanan_firestore.dart';
 
 /// Harness: pumps a HOME screen that pushes the form, and records what the
 /// form returns. Lets the widget tests exercise HalamanTambahCatatan inside a
@@ -65,6 +66,20 @@ void main() {
     test('biaya besar tanpa plafon diterima (servis nyata tidak dibatasi)', () {
       expect(periksaCatatan('Ganti Aki', '900000'), isNull);
       expect(periksaCatatan('Overhaul Mesin', '5000000'), isNull);
+    });
+    test('kilometer kosong diterima (opsional)', () {
+      expect(periksaCatatan('Ganti Oli', '50000', ''), isNull);
+      expect(periksaCatatan('Ganti Oli', '50000', '   '), isNull);
+    });
+    test('kilometer huruf/negatif ditolak', () {
+      expect(periksaCatatan('Ganti Oli', '50000', 'abc'),
+          'Kilometer harus angka 0 atau lebih');
+      expect(periksaCatatan('Ganti Oli', '50000', '-5'),
+          'Kilometer harus angka 0 atau lebih');
+    });
+    test('kilometer bertitik ribuan dan nol diterima', () {
+      expect(periksaCatatan('Ganti Oli', '50000', '12.000'), isNull);
+      expect(periksaCatatan('Ganti Oli', '50000', '0'), isNull);
     });
   });
 
@@ -304,6 +319,64 @@ void main() {
       expect(hasil!.id, 42); // identitas catatan tetap
       expect(hasil!.biaya, 300000);
       expect(hasil!.jenis, 'Ganti Oli Mesin');
+    });
+
+    testWidgets('K13 kilometer huruf → pesan kilometer, tetap di form',
+        (tester) async {
+      await bukaDanIsi(tester, jenis: 'Ganti Oli', biaya: '50000');
+      await tester.enterText(find.byKey(const Key('kilometer')), 'abc');
+      await tester.ensureVisible(find.byKey(const Key('simpan')));
+      await tester.tap(find.byKey(const Key('simpan')));
+      await tester.pumpAndSettle();
+      expect(find.text('Kilometer harus angka 0 atau lebih'), findsOneWidget);
+      expect(find.text('HOME'), findsNothing);
+    });
+
+    testWidgets('K14 kilometer 12.000 → tersimpan', (tester) async {
+      await bukaDanIsi(tester, jenis: 'Ganti Oli', biaya: '50000');
+      await tester.enterText(find.byKey(const Key('kilometer')), '12.000');
+      await tester.ensureVisible(find.byKey(const Key('simpan')));
+      await tester.tap(find.byKey(const Key('simpan')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tersimpan: Ganti Oli'), findsOneWidget);
+      expect(find.text('HOME'), findsOneWidget);
+    });
+  });
+
+  group('Widget test — Profil Akun (H5)', () {
+    testWidgets('P01 ikon Profil di app bar membuka Profil Akun',
+        (tester) async {
+      final l = LayananMemori();
+      await l.simpanPenggunaSaatLogin(
+          uid: uidUji, email: 'aang@mygarage.id', namaLengkap: 'Anggaradyan');
+      await tester.pumpWidget(MyApp(sudahMasuk: true, layanan: l));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('profil')));
+      await tester.pumpAndSettle();
+      expect(find.text('Profil Akun'), findsOneWidget);
+      expect(find.text('Anggaradyan'), findsOneWidget);
+      expect(find.text('aang@mygarage.id'), findsOneWidget);
+    });
+
+    testWidgets('P02 Ganti Kata Sandi mengirim tautan reset ke email akun',
+        (tester) async {
+      String? dipanggil;
+      await tester.pumpWidget(MaterialApp(
+        home: HalamanProfil(
+          pengguna: Stream.value(Pengguna(
+              idPengguna: 'u',
+              namaLengkap: 'Anggaradyan',
+              email: 'aang@mygarage.id')),
+          email: 'aang@mygarage.id',
+          kirimReset: (e) async => dipanggil = e,
+        ),
+      ));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('ganti-sandi')));
+      await tester.pump();
+      expect(find.textContaining('dikirim ke aang@mygarage.id'), findsOneWidget);
+      expect(dipanggil, 'aang@mygarage.id');
+      await tester.pump(const Duration(seconds: 5)); // SnackBar kedaluwarsa
     });
   });
 

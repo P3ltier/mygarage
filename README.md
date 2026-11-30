@@ -17,7 +17,7 @@ Pemilik kendaraan saat ini mengandalkan nota kertas yang mudah hilang dan ingata
 ## Fitur (MVP)
 
 - **K1 — Login** (MUST): masuk/daftar dengan email + kata sandi lewat **Firebase Authentication**; galat ditampilkan dalam Bahasa Indonesia, email terdaftar tidak dibocorkan, tersedia reset kata sandi.
-- **K2 — Tambah Catatan Servis** (MUST): form Nama Perbaikan, Kendaraan (pilihan dari collection `kendaraan`), Tanggal (date picker), Kilometer, Biaya (Rp) — validasi: jenis wajib, biaya wajib, biaya > 0 (tanpa plafon biaya).
+- **K2 — Tambah Catatan Servis** (MUST): form Nama Perbaikan, Kendaraan (pilihan dari collection `kendaraan`), Tanggal (date picker), Kilometer, Biaya (Rp) — validasi: jenis wajib, biaya wajib, biaya > 0 (tanpa plafon biaya). Kilometer opsional; bila diisi harus angka ≥ 0 (titik ribuan diterima).
 - **K3 — Riwayat Servis** (MUST): daftar urut dari tanggal terbaru, dibaca real-time per pengguna (`StreamBuilder`), dengan keadaan loading / galat / kosong. Setiap catatan punya aksi **Ubah** dan **Hapus**; hapus selalu lewat dialog konfirmasi.
 - **K4 — Indikator Pengingat** (MUST): blok hijau/merah di Beranda berdasarkan tanggal servis terakhir (≥3 bulan = merah).
 - **K5 — Responsif** (SHOULD): versi web memakai sidebar + tabel; versi mobile memakai bottom navigation + kartu.
@@ -27,6 +27,7 @@ Pemilik kendaraan saat ini mengandalkan nota kertas yang mudah hilang dan ingata
 
 - **Ringkasan di Beranda**: total biaya, jumlah servis, dan tanggal servis terakhir — dihitung dari data pengguna yang sedang tampil.
 - **Cari & filter Riwayat**: pencarian nama perbaikan serta filter bulan/tahun di sisi klien. Bila tidak ada yang cocok, tampil keadaan "Tidak ada catatan yang cocok" dengan tombol **Reset filter** (berbeda dari keadaan "Belum ada catatan servis").
+- **Profil akun**: nama, email, tanggal bergabung, dan tombol **Ganti Kata Sandi** (tautan reset dikirim ke email akun). Dibuka dari ikon profil di app bar (mobile) atau menu Profil di sidebar (web).
 
 ## Screenshot
 
@@ -121,11 +122,11 @@ MyGarage tidak punya alur persetujuan seperti status "Menunggu" pada studi kasus
 
 | Berkas | Isi |
 |---|---|
-| `lib/main.dart` | UI: Login, Beranda (ringkasan), Riwayat (cari/filter), Form Tambah/Ubah, navigasi mobile & web |
+| `lib/main.dart` | UI: Login, Beranda (ringkasan), Riwayat (cari/filter), Profil Akun, Form Tambah/Ubah, navigasi mobile & web |
 | `lib/models.dart` | Model `Pengguna`, `Kendaraan`, `CatatanServis` + `toMap`/`fromMap` |
 | `lib/services/layanan_firestore.dart` | Satu pintu ke database: `LayananData` (abstrak), `LayananFirestore`, `LayananMemori` (untuk widget test tanpa Firebase) |
 | `firestore.rules` | Security Rules yang dipublikasi di Console |
-| `test/` | 54 test: unit aturan validasi, unit auth, form K01–K12, status pengingat, layanan Firestore (F01–F12), ubah/hapus (U01–U08), ringkasan + cari/filter (R01–R04), model, golden screenshot |
+| `test/` | 61 test: unit aturan validasi (termasuk kilometer), unit auth, form K01–K14, status pengingat, layanan Firestore (F01–F12), ubah/hapus (U01–U08), ringkasan + cari/filter (R01–R04), profil (P01–P02), model, golden screenshot |
 
 ## Cara menjalankan
 
@@ -141,10 +142,10 @@ Untuk melihat tampilan mobile di browser: Chrome → F12 → Toggle device toolb
 
 ```bash
 flutter analyze   # No issues found
-flutter test      # 54 kasus, semua lulus
+flutter test      # 61 kasus, semua lulus
 ```
 
-Rincian: 5 unit `periksaCatatan` · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 12 widget form K01–K12 · 12 test Firestore F01–F12 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
+Rincian: 8 unit `periksaCatatan` (termasuk kilometer) · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 12 widget form K01–K12 · 2 widget form K13–K14 (kilometer) · 12 test Firestore F01–F12 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 2 widget profil P01–P02 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
 
 ### Tabel uji Cloud Firestore
 

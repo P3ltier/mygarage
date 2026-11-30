@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mygarage/models.dart';
 
@@ -7,6 +8,12 @@ void main() {
         idPengguna: 'uid1', namaLengkap: 'Aang', email: 'a@b.c');
     expect(Pengguna.fromMap(p.toMap()).toMap(), p.toMap());
     expect(Pengguna.fromMap(p.toMap()).peran, 'pemilik');
+    expect(
+        Pengguna.fromMap({
+          ...p.toMap(),
+          'dibuat_pada': Timestamp.fromDate(DateTime(2026, 7, 12)),
+        }).dibuatPada,
+        DateTime(2026, 7, 12));
 
     final k = daftarKendaraanAwal.first;
     expect(Kendaraan.fromMap(k.toMap()).toMap(), k.toMap());

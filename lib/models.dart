@@ -9,6 +9,7 @@ class Pengguna {
     required this.email,
     this.nomorTelepon = '',
     this.peran = 'pemilik',
+    this.dibuatPada,
   });
 
   final String idPengguna;
@@ -16,6 +17,7 @@ class Pengguna {
   final String email;
   final String nomorTelepon;
   final String peran;
+  final DateTime? dibuatPada;
 
   /// `dibuat_pada` diisi serverTimestamp() di layanan, bukan di sini.
   Map<String, dynamic> toMap() => {
@@ -32,6 +34,7 @@ class Pengguna {
         email: m['email'] as String? ?? '',
         nomorTelepon: m['nomor_telepon'] as String? ?? '',
         peran: m['peran'] as String? ?? 'pemilik',
+        dibuatPada: (m['dibuat_pada'] as Timestamp?)?.toDate(),
       );
 }
 
