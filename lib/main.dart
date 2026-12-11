@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show min;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'firebase_options.dart';
 import 'models.dart';
 import 'services/layanan_firestore.dart';
+import 'utils/filter_riwayat.dart';
 
 // Model ikut diekspor agar test lama (`package:mygarage/main.dart`) tetap jalan.
 export 'models.dart';
@@ -758,19 +760,22 @@ class _MyAppState extends State<MyApp> {
               ),
             ),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(kJarakL),
-                    child: Text(_tab == 0 ? 'Beranda' : 'Riwayat Servis',
-                        style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: kTeksUtama)),
-                  ),
-                  Expanded(child: konten),
-                ],
+              child: LebarKonten(
+                child: Column(
+                  key: const Key('lebar-konten'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(kJarakL),
+                      child: Text(_tab == 0 ? 'Beranda' : 'Riwayat Servis',
+                          style: const TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: kTeksUtama)),
+                    ),
+                    Expanded(child: konten),
+                  ],
+                ),
               ),
             ),
           ],
@@ -799,17 +804,42 @@ class _MyAppState extends State<MyApp> {
                   size: 20,
                   color: aktif ? kPrimer : kTeksSekunder),
               const SizedBox(width: kJarakS),
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: aktif ? FontWeight.w600 : FontWeight.w400,
-                      color: aktif ? kPrimer : kTeksSekunder)),
+              Flexible(
+                child: Text(label,
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: aktif ? FontWeight.w600 : FontWeight.w400,
+                        color: aktif ? kPrimer : kTeksSekunder)),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class LebarKonten extends StatelessWidget {
+  const LebarKonten({super.key, this.lebarMaks = 900, required this.child});
+
+  final double lebarMaks;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: lebarMaks),
+          // shortcut: hanya dipakai di area shell yang tingginya terbatas
+          child: LayoutBuilder(
+            builder: (context, c) => SizedBox(
+              width: min(c.maxWidth, lebarMaks),
+              height: c.maxHeight,
+              child: child,
+            ),
+          ),
+        ),
+      );
 }
 
 // ============================================================
@@ -1146,6 +1176,52 @@ class KontenBeranda extends StatelessWidget {
       ),
     );
 
+    final langkahAktif = catatan.isEmpty ? 1 : (waktunya ? 3 : 2);
+    const langkah = ['Catat servis', 'Lihat riwayat', 'Cek pengingat'];
+    final panduan = Container(
+      key: const Key('panduan-langkah'),
+      padding: const EdgeInsets.all(kJarakM),
+      decoration: BoxDecoration(
+        color: kCardBg,
+        borderRadius: BorderRadius.circular(kRadius),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Panduan langkah',
+              style: TextStyle(fontWeight: FontWeight.w600, color: kTeksUtama)),
+          for (var i = 1; i <= langkah.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(top: kJarakS),
+              child: Semantics(
+                selected: i == langkahAktif,
+                child: Row(
+                  children: [
+                    ExcludeSemantics(
+                      child: CircleAvatar(
+                        radius: 12,
+                        backgroundColor: i == langkahAktif ? kPrimer : kGaris,
+                        child: RichText(
+                          text: TextSpan(
+                            text: '$i',
+                            style: TextStyle(
+                              fontFamily: 'Roboto',
+                              color: i == langkahAktif ? kLatar : kTeksUtama,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: kJarakS),
+                    Expanded(child: Text('Langkah $i · ${langkah[i - 1]}')),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
     if (web) {
       return SingleChildScrollView(
         child: Padding(
@@ -1166,6 +1242,8 @@ class KontenBeranda extends StatelessWidget {
                         key: const Key('tambah'),
                         label: 'Tambah Servis',
                         onPressed: onTambah),
+                    const SizedBox(height: kJarakM),
+                    panduan,
                   ],
                 ),
               ),
@@ -1231,6 +1309,8 @@ class KontenBeranda extends StatelessWidget {
             const SizedBox(height: kJarakM),
             TombolUtama(
                 key: const Key('tambah'), label: 'Tambah Servis', onPressed: onTambah),
+            const SizedBox(height: kJarakM),
+            panduan,
           ],
         ),
       ),
@@ -1384,18 +1464,13 @@ class _KontenRiwayatState extends State<KontenRiwayat> {
     }
 
     // Cari + filter di sisi klien atas daftar yang sudah dikirim stream.
-    final daftarTahun = {for (final c in catatan) c.tanggal.year}.toList()
+    final jumlahPerTahun = hitungPerTahun(catatan);
+    final daftarTahun = jumlahPerTahun.keys.toList()
       ..sort((a, b) => b.compareTo(a));
     // Tahun terpilih bisa hilang setelah catatan terakhirnya dihapus.
-    final tahun = daftarTahun.contains(_tahun) ? _tahun : null;
-    final kunci = _kunci.trim().toLowerCase();
-    final urutTerbaru = [
-      for (final c in catatan)
-        if (c.jenis.toLowerCase().contains(kunci) &&
-            (_bulanPilih == null || c.tanggal.month == _bulanPilih) &&
-            (tahun == null || c.tanggal.year == tahun))
-          c
-    ]..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+    final tahun = jumlahPerTahun.containsKey(_tahun) ? _tahun : null;
+    final urutTerbaru = saringRiwayat(catatan,
+        kataKunci: _kunci, bulan: _bulanPilih, tahun: tahun);
 
     final bool web = MediaQuery.of(context).size.width >= 900;
 
@@ -1404,7 +1479,7 @@ class _KontenRiwayatState extends State<KontenRiwayat> {
       controller: _cari,
       onChanged: (v) => setState(() => _kunci = v),
       decoration: const InputDecoration(
-        hintText: 'Cari nama perbaikan',
+        hintText: 'Cari perbaikan atau kendaraan',
         prefixIcon: Icon(Icons.search),
         isDense: true,
       ),
@@ -1421,17 +1496,43 @@ class _KontenRiwayatState extends State<KontenRiwayat> {
       ],
       onChanged: (v) => setState(() => _bulanPilih = v),
     );
-    final filterTahun = DropdownButtonFormField<int>(
-      key: const Key('filter-tahun'),
-      initialValue: tahun,
-      isExpanded: true,
-      isDense: true,
-      items: [
-        const DropdownMenuItem(value: null, child: Text('Semua tahun')),
-        for (final t in daftarTahun)
-          DropdownMenuItem(value: t, child: Text('$t')),
+    Widget chipTahun(int? t, String label) => ChoiceChip(
+          key: Key('chip-tahun-${t ?? 'semua'}'),
+          label: Text(label),
+          selected: tahun == t,
+          onSelected: (_) => setState(() => _tahun = t),
+        );
+    final filterTahun = Wrap(
+      spacing: kJarakS,
+      children: [
+        chipTahun(null, 'Semua (${catatan.length})'),
+        for (final t in daftarTahun) chipTahun(t, '$t (${jumlahPerTahun[t]})'),
       ],
-      onChanged: (v) => setState(() => _tahun = v),
+    );
+    final filter = Padding(
+      padding: EdgeInsets.fromLTRB(
+          web ? kJarakL : kJarakM, web ? kJarakL : kJarakM,
+          web ? kJarakL : kJarakM, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (web)
+            Row(
+              children: [
+                Expanded(child: cari),
+                const SizedBox(width: kJarakM),
+                SizedBox(width: 180, child: filterBulan),
+              ],
+            )
+          else ...[
+            cari,
+            const SizedBox(height: kJarakS),
+            filterBulan,
+          ],
+          const SizedBox(height: kJarakS),
+          filterTahun,
+        ],
+      ),
     );
 
     final Widget? kosongFilter = urutTerbaru.isNotEmpty
@@ -1464,18 +1565,7 @@ class _KontenRiwayatState extends State<KontenRiwayat> {
       // Web: kartu menjadi tabel (header #F5F5F5), data sama dengan mobile
       return Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(kJarakL, kJarakL, kJarakL, 0),
-            child: Row(
-              children: [
-                Expanded(child: cari),
-                const SizedBox(width: kJarakM),
-                SizedBox(width: 180, child: filterBulan),
-                const SizedBox(width: kJarakM),
-                SizedBox(width: 150, child: filterTahun),
-              ],
-            ),
-          ),
+          filter,
           Expanded(
             child: kosongFilter ??
                 SingleChildScrollView(
@@ -1540,22 +1630,7 @@ class _KontenRiwayatState extends State<KontenRiwayat> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(kJarakM, kJarakM, kJarakM, 0),
-          child: Column(
-            children: [
-              cari,
-              const SizedBox(height: kJarakS),
-              Row(
-                children: [
-                  Expanded(child: filterBulan),
-                  const SizedBox(width: kJarakS),
-                  Expanded(child: filterTahun),
-                ],
-              ),
-            ],
-          ),
-        ),
+        filter,
         Expanded(
           child: kosongFilter ??
               ListView.separated(
@@ -1615,7 +1690,9 @@ class _TombolAksi extends StatelessWidget {
           style: OutlinedButton.styleFrom(
             foregroundColor: warna,
             side: BorderSide(color: warna, width: 2),
-            textStyle: const TextStyle(fontSize: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            textStyle:
+                const TextStyle(fontFamily: 'Roboto', fontSize: 12),
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(kRadius)),
           ),

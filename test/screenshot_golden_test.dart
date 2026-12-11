@@ -71,5 +71,15 @@ void main() {
     await tester.pumpAndSettle();
     await expectLater(
         find.byType(MaterialApp), matchesGoldenFile('goldens/riwayat.png'));
+
+    // Shell web dimulai lagi dari Beranda dengan profil yang sama.
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pumpWidget(MyApp(
+        key: const Key('golden-web'), sudahMasuk: true, layanan: layanan));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Riwayat Servis').first);
+    await tester.pumpAndSettle();
+    await expectLater(
+        find.byType(MaterialApp), matchesGoldenFile('goldens/riwayat_web.png'));
   });
 }
