@@ -29,6 +29,7 @@ Pemilik kendaraan saat ini mengandalkan nota kertas yang mudah hilang dan ingata
 - **Ringkasan di Beranda**: total biaya, jumlah servis, dan tanggal servis terakhir — dihitung dari data pengguna yang sedang tampil.
 - **Cari & filter Riwayat**: pencarian nama perbaikan serta filter bulan/tahun di sisi klien. Bila tidak ada yang cocok, tampil keadaan "Tidak ada catatan yang cocok" dengan tombol **Reset filter** (berbeda dari keadaan "Belum ada catatan servis").
 - **Profil akun**: nama, email, tanggal bergabung, dan tombol **Ganti Kata Sandi** (tautan reset dikirim ke email akun). Dibuka dari ikon profil di app bar (mobile) atau menu Profil di sidebar (web). Kartu **Kendaraan** di halaman ini bisa diubah — nama mobil/motor, merek, tahun, nomor polisi — dan hasilnya langsung tampil di Beranda. Satu kendaraan per akun (`kendaraan/{uid}`), terpisah dari akun lain.
+- **Multi-role (pemilik & admin)**: pemilik mengirim pengajuan servis lewat tombol **Ajukan Servis** (collection `pengajuan`, status `Menunggu`); akun ber-`peran: admin` mendapat **Panel Pengelola** berisi Dashboard Bisnis (4 KPI + utilisasi per jenis servis) dan antrean Persetujuan (Setujui / Tolak dengan alasan ≥5 karakter). Admin hanya bisa diaktifkan lewat Firebase Console — lihat bagian Multi-role di bawah.
 
 ## Screenshot
 
@@ -46,7 +47,7 @@ Pemilik kendaraan saat ini mengandalkan nota kertas yang mudah hilang dan ingata
 
 ## Struktur data (Cloud Firestore)
 
-Tiga collection top-level. Nama kendaraan **disalin (denormalisasi)** ke setiap catatan servis karena Firestore tidak mendukung JOIN antar-collection.
+Empat collection top-level. Nama kendaraan **disalin (denormalisasi)** ke setiap catatan servis karena Firestore tidak mendukung JOIN antar-collection.
 
 ```
 users/{uid}                     Doc ID = uid Firebase Authentication
@@ -76,6 +77,18 @@ servis/{id_catatan}             Doc ID = id_catatan (seed: {uid}_{id_catatan})
   biaya:         number         (rupiah)
   dibuat_pada:   timestamp      <- tidak berubah saat Ubah
   diubah_pada:   timestamp?     <- diisi server setiap Ubah (update())
+
+pengajuan/{id_pengajuan}        Doc ID = id_pengajuan (auto-ID)
+  id_pengajuan:  number
+  id_pengguna:   string         <- pemohon (uid); dasar isolasi per akun
+  jenis:         string
+  tanggal:       timestamp
+  nama_kendaraan:string
+  keluhan:       string         (opsional)
+  status:        string         <- Menunggu | Disetujui | Ditolak
+  catatan_admin: string         <- alasan penolakan / catatan persetujuan
+  dibuat_pada:   timestamp
+  diputuskan_oleh, diputuskan_pada: string, timestamp   (diisi saat admin memutuskan)
 ```
 
 Setiap pengguna hanya melihat catatannya sendiri: query memakai satu `.where('id_pengguna', isEqualTo: uid)` dan pengurutan dilakukan di sisi Dart, sehingga tidak butuh composite index.
@@ -98,8 +111,18 @@ service cloud.firestore {
     function pemilik(data) {
       return sudahMasuk() && data.id_pengguna == request.auth.uid;
     }
+    function adalahAdmin() {
+      return sudahMasuk()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.peran == 'admin';
+    }
     match /users/{uid} {
-      allow read, write: if sudahMasuk() && request.auth.uid == uid;
+      allow read: if sudahMasuk() && (request.auth.uid == uid || adalahAdmin());
+      allow create: if sudahMasuk() && request.auth.uid == uid
+                    && request.resource.data.peran != 'admin';
+      allow update: if sudahMasuk() && request.auth.uid == uid
+                    && request.resource.data.peran == resource.data.peran;
     }
     // Doc ID = uid pengguna: satu kendaraan per akun.
     match /kendaraan/{uid} {
@@ -112,26 +135,64 @@ service cloud.firestore {
                     && request.resource.data.id_pengguna == resource.data.id_pengguna;
       allow delete: if pemilik(resource.data);
     }
+    match /pengajuan/{idPengajuan} {
+      allow create: if pemilik(request.resource.data)
+                    && request.resource.data.status == 'Menunggu';
+      allow read: if sudahMasuk();
+      allow update: if (pemilik(resource.data)
+                        && resource.data.status == 'Menunggu'
+                        && request.resource.data.status == 'Menunggu')
+                    || (adalahAdmin()
+                        && resource.data.status == 'Menunggu'
+                        && (request.resource.data.status == 'Disetujui'
+                            || request.resource.data.status == 'Ditolak'));
+      allow delete: if pemilik(resource.data)
+                    && resource.data.status == 'Menunggu';
+    }
   }
 }
 ```
+
+Tiga lapis RBAC: (1) UI `GerbangPeran` memilih antarmuka dari `users/{uid}.peran`; (2) layanan `putuskanPengajuan()` memeriksa admin + validasi alasan ≥5 karakter sebelum menulis; (3) Rules di atas menegakkan hal yang sama di server dan menolak upaya menaikkan `peran` sendiri.
 
 Aturan bisnis yang sama juga diperiksa di layanan (`pastikanBolehDiubah()`) supaya pesan galatnya jelas; Rules tetap penjaga terakhir di server. `allow update` dan `allow delete` dipisah karena saat delete `request.resource` bernilai null.
 
 ### Aturan bisnis: ubah & hapus hanya oleh pemilik
 
-MyGarage tidak punya alur persetujuan seperti status "Menunggu" pada studi kasus modul, sehingga pagar operasi ubah/hapus adalah **kepemilikan**: `pastikanBolehDiubah()` membandingkan `id_pengguna` dokumen dengan uid yang sedang login (dicek di layanan, bukan hanya menyembunyikan tombol). Ubah memakai `update()` — `dibuat_pada` dan `id_pengguna` tetap, `diubah_pada` diisi `serverTimestamp()` — dan cek bentrok mengecualikan catatan itu sendiri. Hapus hanya lewat dialog konfirmasi dan `delete()`.
+MyGarage tidak punya alur persetujuan pada catatan servis, sehingga pagar operasi ubah/hapus adalah **kepemilikan**: `pastikanBolehDiubah()` membandingkan `id_pengguna` dokumen dengan uid yang sedang login (dicek di layanan, bukan hanya menyembunyikan tombol). Alur persetujuan ada di collection terpisah `pengajuan` (lihat bagian berikut). Ubah memakai `update()` — `dibuat_pada` dan `id_pengguna` tetap, `diubah_pada` diisi `serverTimestamp()` — dan cek bentrok mengecualikan catatan itu sendiri. Hapus hanya lewat dialog konfirmasi dan `delete()`.
+
+## Multi-role: pemohon servis & pengelola (admin)
+
+`users/{uid}.peran` menentukan antarmuka. Nilainya `pemilik` (bawaan setiap akun baru) atau `admin`.
+
+| Peran | Antarmuka | Fitur utama |
+|---|---|---|
+| **Pemilik** (`pemilik`) | Beranda + Riwayat Servis | Catat/Ubah/Hapus riwayat, pengingat servis, cari & filter, **Ajukan Servis** (form + status pengajuan) |
+| **Pengelola** (`admin`) | Panel Pengelola (2 tab) | **Dashboard Bisnis** (Total Pengajuan, Perlu Keputusan, Tingkat Persetujuan, Disetujui, utilisasi per jenis servis) dan **Persetujuan** (Setujui / Tolak lintas pengguna) |
+
+Alur end-to-end: pemilik mengirim pengajuan (status `Menunggu`) → admin memutuskan. Penolakan **wajib alasan ≥ 5 karakter**, diperiksa di layanan dan di dialog; persetujuan boleh membawa catatan. Pemilik membaca keputusan + `Catatan pengelola` di halaman Ajukan Servis.
+
+**Mengaktifkan akun admin** — sengaja tidak bisa dari aplikasi (anti *privilege escalation*):
+
+1. Daftar akun biasa lewat halaman **Daftar**.
+2. Buka **Firebase Console → Cloud Firestore → koleksi `users` → dokumen `{uid}`**.
+3. Ubah field `peran` dari `pemilik` menjadi `admin` (huruf kecil, tanpa spasi), lalu refresh browser.
 
 ## Struktur kode
 
 | Berkas | Isi |
 |---|---|
-| `lib/main.dart` | UI: Login, Beranda (ringkasan), Riwayat (cari/filter), Profil Akun + Ubah Kendaraan, Form Tambah/Ubah, navigasi mobile & web |
-| `lib/models.dart` | Model `Pengguna`, `Kendaraan`, `CatatanServis` + `toMap`/`fromMap` |
+| `lib/main.dart` | UI: Login, Beranda (ringkasan + tombol Ajukan Servis), Riwayat (cari/filter), Profil Akun + Ubah Kendaraan, Form Tambah/Ubah, gerbang peran, navigasi mobile & web |
+| `lib/models.dart` | Model `Pengguna` (+`adalahAdmin`), `Kendaraan`, `CatatanServis`, `Pengajuan` + `toMap`/`fromMap` |
+| `lib/pages/gerbang_peran.dart` | RBAC lapis UI: `users/{uid}.peran` → `HalamanAdmin` atau antarmuka pemilik |
+| `lib/pages/admin/` | `halaman_admin.dart` (nav 2 tab), `dashboard_admin_page.dart` (KPI), `persetujuan_page.dart` (Setujui/Tolak) |
+| `lib/pages/pengajuan_page.dart` | Sisi pemilik: form Ajukan Servis + status & catatan pengelola |
+| `lib/utils/metrik_bisnis.dart` | Fungsi murni `hitungMetrikBisnis` (KPI & utilisasi) |
+| `lib/utils/filter_riwayat.dart` | `saringRiwayat` + `hitungPerTahun` (cari/filter Riwayat) |
 | `lib/services/layanan_firestore.dart` | Satu pintu ke database: `LayananData` (abstrak), `LayananFirestore`, `LayananMemori` (untuk widget test tanpa Firebase) |
-| `firestore.rules` | Security Rules yang dipublikasi di Console |
+| `firestore.rules` | Security Rules yang dipublikasi di Console (kepemilikan + RBAC) |
 | `firebase.json`, `.firebaserc` | Konfigurasi Firebase Hosting + pin project `mygarage-b7458` |
-| `test/` | 71 test: unit aturan validasi (termasuk kilometer), unit auth, form K01–K14, status pengingat, layanan Firestore (F01–F12), kendaraan per akun (KDR01–KDR02), ubah/hapus (U01–U08), ringkasan + cari/filter (R01–R04), profil (P01–P02), kendaraan (PK01–PK06, V01–V02), model, golden screenshot |
+| `test/` | 107 test: unit validasi, unit auth, form K01–K14, status pengingat, Firestore F01–F12, kendaraan KDR/PK/V, ubah/hapus U01–U08, ringkasan + cari/filter R01–R04, profil P01–P02, filter unit, alur A1–A5, pengajuan P01–P08, KPI K01–K05, multi-role M01–M06, integrasi peran W01–W02, model, golden screenshot |
 
 ## Cara menjalankan
 
@@ -152,10 +213,10 @@ Untuk melihat tampilan mobile di browser: Chrome → F12 → Toggle device toolb
 
 ```bash
 flutter analyze   # No issues found
-flutter test      # 71 kasus, semua lulus
+flutter test      # 107 kasus, semua lulus
 ```
 
-Rincian: 8 unit `periksaCatatan` (termasuk kilometer) · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 12 widget form K01–K12 · 2 widget form K13–K14 (kilometer) · 6 unit `periksaKendaraan` PK01–PK06 · 12 test Firestore F01–F12 · 2 unit kendaraan per akun KDR01–KDR02 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 2 widget profil P01–P02 · 2 widget ubah kendaraan V01–V02 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
+Rincian: 8 unit `periksaCatatan` (termasuk kilometer) · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 12 widget form K01–K12 · 2 widget form K13–K14 (kilometer) · 6 unit `periksaKendaraan` PK01–PK06 · 12 test Firestore F01–F12 · 2 unit kendaraan per akun KDR01–KDR02 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 2 widget profil P01–P02 · 2 widget ubah kendaraan V01–V02 · 10 unit `saringRiwayat`/`hitungPerTahun` · 5 flow A1–A5 · 8 layanan pengajuan P01–P08 · 5 unit KPI K01–K05 · 6 widget multi-role M01–M06 · 2 integrasi peran W01–W02 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
 
 ### Tabel uji Cloud Firestore
 

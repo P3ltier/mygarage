@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
 import 'models.dart';
+import 'pages/admin/halaman_admin.dart';
+import 'pages/gerbang_peran.dart';
+import 'pages/pengajuan_page.dart';
 import 'services/layanan_firestore.dart';
 import 'utils/filter_riwayat.dart';
 
@@ -515,6 +518,9 @@ class _MyAppState extends State<MyApp> {
       (widget.sudahMasuk != null ? LayananMemori() : LayananFirestore());
   String? _uid;
   late Stream<Pengguna?> _streamPengguna;
+  /// Stream peran terpisah: `.snapshots()` Firestore hanya satu listener,
+  /// sedangkan `_streamPengguna` sudah dipakai SapaanBeranda.
+  late Stream<Pengguna?> _streamPeran;
   late Stream<List<Kendaraan>> _streamKendaraan;
   late Stream<List<CatatanServis>> _streamCatatan;
   StreamSubscription<List<Kendaraan>>? _subKendaraan;
@@ -526,6 +532,7 @@ class _MyAppState extends State<MyApp> {
     if (uid == _uid) return;
     _uid = uid;
     _streamPengguna = _layanan.streamPengguna(uid: uid);
+    _streamPeran = _layanan.streamPengguna(uid: uid);
     _streamKendaraan = _layanan.streamKendaraan(uid: uid);
     _streamCatatan = _layanan.streamCatatanSaya(uid: uid);
     _subKendaraan?.cancel();
@@ -591,6 +598,24 @@ class _MyAppState extends State<MyApp> {
       ),
     ));
   }
+
+  /// Pengajuan servis (multi-role): form + status pengajuan di satu halaman.
+  Future<void> _bukaPengajuan() async {
+    final uid = _uid;
+    if (uid == null) return;
+    await _navigatorKey.currentState!.push(
+      MaterialPageRoute(
+        builder: (_) => HalamanPengajuan(
+          layanan: _layanan,
+          uid: uid,
+          kendaraan: _kendaraanTerkini,
+        ),
+      ),
+    );
+  }
+
+  /// Galat stream = stream itu mati; buat ulang lewat _siapkan (uid di-reset).
+  void _muatUlang() => setState(() => _uid = null);
 
   void _pesan(String teks, Color warna) {
     _scaffoldKey.currentState
@@ -671,6 +696,15 @@ class _MyAppState extends State<MyApp> {
 
   Widget _buildShell(String uid, String? email) {
     _siapkan(uid);
+    // RBAC lapis pertama (UI): rute ditentukan peran di users/{uid}.
+    return GerbangPeran(
+      pengguna: _streamPeran,
+      admin: HalamanAdmin(layanan: _layanan, uidAdmin: uid, onKeluar: _keluar),
+      pemohon: _buildPemohon(uid, email),
+    );
+  }
+
+  Widget _buildPemohon(String uid, String? email) {
     // Data servis dibaca dari stream (Firestore saat aplikasi jalan), bukan
     // list di memori — tiga keadaan wajib ditangani: loading, galat, kosong.
     return StreamBuilder<List<CatatanServis>>(
@@ -678,9 +712,11 @@ class _MyAppState extends State<MyApp> {
       builder: (context, snap) {
         final Widget konten;
         if (snap.hasError) {
-          konten = const _PesanData(
+          konten = _PesanData(
               ikon: Icons.cloud_off,
-              teks: 'Riwayat servis gagal dimuat. Periksa koneksi lalu coba lagi.');
+              teks: 'Riwayat servis gagal dimuat. Periksa koneksi lalu coba lagi.',
+              labelAksi: 'Coba Lagi',
+              onAksi: _muatUlang);
         } else if (snap.connectionState == ConnectionState.waiting) {
           konten = const Center(child: CircularProgressIndicator());
         } else {
@@ -689,6 +725,7 @@ class _MyAppState extends State<MyApp> {
               ? KontenBeranda(
                   catatan: daftar,
                   onTambah: () => _bukaForm(),
+                  onPengajuan: _bukaPengajuan,
                   sapaan: SapaanBeranda(
                       pengguna: _streamPengguna,
                       kendaraan: _streamKendaraan,
@@ -1091,9 +1128,16 @@ class _HalamanLoginState extends State<HalamanLogin> {
 // ============================================================
 class KontenBeranda extends StatelessWidget {
   const KontenBeranda(
-      {super.key, required this.catatan, required this.onTambah, this.sapaan});
+      {super.key,
+      required this.catatan,
+      required this.onTambah,
+      this.onPengajuan,
+      this.sapaan});
   final List<CatatanServis> catatan;
   final VoidCallback onTambah;
+
+  /// Multi-role: buka form pengajuan servis (diputuskan admin).
+  final VoidCallback? onPengajuan;
   final Widget? sapaan;
 
   @override
@@ -1242,6 +1286,13 @@ class KontenBeranda extends StatelessWidget {
                         key: const Key('tambah'),
                         label: 'Tambah Servis',
                         onPressed: onTambah),
+                    if (onPengajuan != null) ...[
+                      const SizedBox(height: kJarakS),
+                      TombolSekunder(
+                          key: const Key('pengajuan'),
+                          label: 'Ajukan Servis',
+                          onPressed: onPengajuan!),
+                    ],
                     const SizedBox(height: kJarakM),
                     panduan,
                   ],
@@ -1309,6 +1360,13 @@ class KontenBeranda extends StatelessWidget {
             const SizedBox(height: kJarakM),
             TombolUtama(
                 key: const Key('tambah'), label: 'Tambah Servis', onPressed: onTambah),
+            if (onPengajuan != null) ...[
+              const SizedBox(height: kJarakS),
+              TombolSekunder(
+                  key: const Key('pengajuan'),
+                  label: 'Ajukan Servis',
+                  onPressed: onPengajuan!),
+            ],
             const SizedBox(height: kJarakM),
             panduan,
           ],
@@ -1366,9 +1424,14 @@ class SapaanBeranda extends StatelessWidget {
 
 /// Keadaan loading/galat StreamBuilder untuk area konten.
 class _PesanData extends StatelessWidget {
-  const _PesanData({required this.ikon, required this.teks});
+  const _PesanData(
+      {required this.ikon, required this.teks, this.labelAksi, this.onAksi});
   final IconData ikon;
   final String teks;
+
+  /// Aksi opsional (mis. "Coba Lagi") supaya layar tidak buntu saat galat.
+  final String? labelAksi;
+  final VoidCallback? onAksi;
 
   @override
   Widget build(BuildContext context) {
@@ -1383,6 +1446,14 @@ class _PesanData extends StatelessWidget {
             Text(teks,
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 14, color: kTeksSekunder)),
+            if (labelAksi != null && onAksi != null) ...[
+              const SizedBox(height: kJarakM),
+              OutlinedButton(
+                key: const Key('coba-lagi'),
+                onPressed: onAksi,
+                child: Text(labelAksi!),
+              ),
+            ],
           ],
         ),
       ),
