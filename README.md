@@ -92,7 +92,7 @@ pengajuan/{id_pengajuan}        Doc ID = id_pengajuan (auto-ID)
   diputuskan_oleh, diputuskan_pada: string, timestamp   (diisi saat admin memutuskan)
 ```
 
-Setiap pengguna hanya melihat catatannya sendiri: query memakai satu `.where('id_pengguna', isEqualTo: uid)` dan pengurutan dilakukan di sisi Dart, sehingga tidak butuh composite index.
+Setiap pengguna hanya melihat catatannya sendiri: query memakai satu `.where('id_pengguna', isEqualTo: uid)` dan pengurutan dilakukan di sisi Dart, sehingga tidak butuh composite index. Daftar **Pengajuan Saya** dan antrean admin diurutkan dari yang **paling baru dibuat** (`id_pengajuan` = microseconds sejak epoch), bukan dari tanggal servis yang diminta — pengajuan hari ini untuk jadwal bulan depan tetap muncul paling atas.
 
 ### Aturan bisnis: tolak catatan ganda
 
@@ -197,7 +197,7 @@ Alur end-to-end: pemilik mengirim pengajuan (status `Menunggu`) → admin memutu
 | `lib/services/layanan_firestore.dart` | Satu pintu ke database: `LayananData` (abstrak), `LayananFirestore`, `LayananMemori` (untuk widget test tanpa Firebase) |
 | `firestore.rules` | Security Rules yang dipublikasi di Console (kepemilikan + RBAC) |
 | `firebase.json`, `.firebaserc` | Konfigurasi Firebase Hosting + pin project `mygarage-b7458` |
-| `test/` | 115 test: unit validasi, unit auth, form K01–K14, status pengingat + servis rutin, Firestore F01–F12, kendaraan KDR/PK/V, ubah/hapus U01–U08, ringkasan + cari/filter R01–R04, profil P01–P02, filter unit, alur A1–A5, pengajuan P01–P08, KPI K01–K05, multi-role M01–M06, integrasi peran W01–W03, model, golden screenshot |
+| `test/` | 116 test: unit validasi, unit auth, form K01–K14, status pengingat + servis rutin, Firestore F01–F12, kendaraan KDR/PK/V, ubah/hapus U01–U08, ringkasan + cari/filter R01–R04, profil P01–P02, filter unit, alur A1–A5, pengajuan P01–P09, KPI K01–K05, multi-role M01–M06, integrasi peran W01–W03, model, golden screenshot |
 
 ## Cara menjalankan
 
@@ -218,10 +218,10 @@ Untuk melihat tampilan mobile di browser: Chrome → F12 → Toggle device toolb
 
 ```bash
 flutter analyze   # No issues found
-flutter test      # 115 kasus, semua lulus
+flutter test      # 116 kasus, semua lulus
 ```
 
-Rincian: 8 unit `periksaCatatan` (termasuk kilometer) · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 7 unit servis rutin (`tanggalRutinTerakhir`, field `rutin`, pesan kosong) · 12 widget form K01–K12 · 2 widget form K13–K14 (kilometer) · 6 unit `periksaKendaraan` PK01–PK06 · 12 test Firestore F01–F12 · 2 unit kendaraan per akun KDR01–KDR02 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 2 widget profil P01–P02 · 2 widget ubah kendaraan V01–V02 · 10 unit `saringRiwayat`/`hitungPerTahun` · 5 flow A1–A5 · 8 layanan pengajuan P01–P08 · 5 unit KPI K01–K05 · 6 widget multi-role M01–M06 · 3 integrasi peran W01–W03 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
+Rincian: 8 unit `periksaCatatan` (termasuk kilometer) · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 7 unit servis rutin (`tanggalRutinTerakhir`, field `rutin`, pesan kosong) · 12 widget form K01–K12 · 2 widget form K13–K14 (kilometer) · 6 unit `periksaKendaraan` PK01–PK06 · 12 test Firestore F01–F12 · 2 unit kendaraan per akun KDR01–KDR02 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 2 widget profil P01–P02 · 2 widget ubah kendaraan V01–V02 · 10 unit `saringRiwayat`/`hitungPerTahun` · 5 flow A1–A5 · 9 layanan pengajuan P01–P09 · 5 unit KPI K01–K05 · 6 widget multi-role M01–M06 · 3 integrasi peran W01–W03 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
 
 ### Tabel uji Cloud Firestore
 

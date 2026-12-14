@@ -255,7 +255,7 @@ class LayananFirestore implements LayananData {
 
   List<Pengajuan> _petaPengajuan(QuerySnapshot<Map<String, dynamic>> s) =>
       (s.docs.map((d) => Pengajuan.fromMap(d.data(), idDokumen: d.id)).toList())
-        ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+        ..sort((a, b) => b.id.compareTo(a.id));
 
   @override
   Stream<List<Pengajuan>> streamPengajuanSaya({required String uid}) =>
@@ -441,8 +441,10 @@ class LayananMemori implements LayananData {
   Stream<List<CatatanServis>> streamCatatanSaya({required String uid}) =>
       _pantau(() => _urutkan(List.of(_catatan[uid] ?? const <CatatanServis>[])));
 
+  /// Terbaru di atas: `id` = microsecondsSinceEpoch saat dibuat, jadi urut
+  /// pembuatan — bukan urut tanggal servis yang diminta.
   List<Pengajuan> _urutkanPengajuan(List<Pengajuan> d) =>
-      d..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+      d..sort((a, b) => b.id.compareTo(a.id));
 
   @override
   Stream<List<Pengajuan>> streamPengajuanSaya({required String uid}) => _pantau(

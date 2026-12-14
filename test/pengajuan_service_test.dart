@@ -29,6 +29,14 @@ void main() {
     expect(await l.streamPengajuanSaya(uid: 'u2').first, isEmpty);
   });
 
+  test('P09 daftar pengajuan urut terbaru di atas', () async {
+    await l.tambahPengajuan(_p(100), uid: 'u1');
+    await l.tambahPengajuan(_p(300), uid: 'u1');
+    await l.tambahPengajuan(_p(200), uid: 'u1');
+    final saya = await l.streamPengajuanSaya(uid: 'u1').first;
+    expect(saya.map((p) => p.id).toList(), [300, 200, 100]);
+  });
+
   test('P02 streamSemuaPengajuan lintas akun', () async {
     await l.tambahPengajuan(_p(2), uid: 'u1');
     await l.tambahPengajuan(_p(3), uid: 'u2');
