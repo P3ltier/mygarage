@@ -558,11 +558,13 @@ class _MyAppState extends State<MyApp> {
     FirebaseAuth.instance.signOut();
   }
 
-  void _bukaForm({CatatanServis? edit}) async {
+  void _bukaForm({CatatanServis? edit, String? jenis, DateTime? tanggal}) async {
     final hasil = await _navigatorKey.currentState!.push(
       MaterialPageRoute(
         builder: (_) => HalamanTambahCatatan(
           edit: edit,
+          awalJenis: jenis,
+          awalTanggal: tanggal,
           kendaraan: _kendaraanTerkini,
           simpan: (c) => edit == null
               ? _layanan.simpanCatatan(c, uid: _uid!)
@@ -609,6 +611,7 @@ class _MyAppState extends State<MyApp> {
           layanan: _layanan,
           uid: uid,
           kendaraan: _kendaraanTerkini,
+          onCatat: (p) => _bukaForm(jenis: p.jenis, tanggal: p.tanggal),
         ),
       ),
     );
@@ -2087,8 +2090,17 @@ class _HalamanUbahKendaraanState extends State<HalamanUbahKendaraan> {
 
 class HalamanTambahCatatan extends StatefulWidget {
   const HalamanTambahCatatan(
-      {super.key, this.edit, this.kendaraan = const [], this.simpan});
+      {super.key,
+      this.edit,
+      this.awalJenis,
+      this.awalTanggal,
+      this.kendaraan = const [],
+      this.simpan});
   final CatatanServis? edit;
+
+  /// Isian awal saat mencatat hasil pengajuan yang sudah disetujui.
+  final String? awalJenis;
+  final DateTime? awalTanggal;
 
   /// Pilihan kendaraan dari collection `kendaraan` (bukan isian bebas).
   final List<Kendaraan> kendaraan;
@@ -2121,6 +2133,10 @@ class _HalamanTambahCatatanState extends State<HalamanTambahCatatan> {
       _kilometer.text = e.kilometer == null ? '' : formatKilometer(e.kilometer!);
       _biaya.text = e.biaya.toString();
       _tanggal = e.tanggal;
+    } else {
+      // Dari pengajuan Disetujui: jenis & tanggal terisi, biaya diisi pemilik.
+      _jenis.text = widget.awalJenis ?? '';
+      _tanggal = widget.awalTanggal;
     }
     _idKendaraan = e?.idKendaraan ??
         (widget.kendaraan.isEmpty ? null : widget.kendaraan.first.idKendaraan);

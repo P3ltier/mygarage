@@ -30,4 +30,35 @@ void main() {
 
     expect(find.text('Kirim Pengajuan'), findsOneWidget);
   });
+
+  testWidgets('W03 pengajuan disetujui bisa dicatat ke Riwayat dengan jenis terisi',
+      (tester) async {
+    final layanan = LayananMemori();
+    await layanan.tambahPengajuan(
+        Pengajuan(
+            id: 7,
+            jenis: 'Ganti Oli Mesin',
+            tanggal: DateTime(2026, 12, 10),
+            namaKendaraan: 'Mobil Harian'),
+        uid: uidUji);
+    layanan.jadikanAdmin('admin-lain');
+    await layanan.putuskanPengajuan(
+        idPengajuan: '7',
+        statusBaru: 'Disetujui',
+        catatanAdmin: 'Silakan datang Sabtu',
+        uidAdmin: 'admin-lain');
+
+    await tester.pumpWidget(MyApp(sudahMasuk: true, layanan: layanan));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('pengajuan')));
+    await tester.tap(find.byKey(const Key('pengajuan')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('catat-7')));
+    await tester.tap(find.byKey(const Key('catat-7')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ganti Oli Mesin'), findsOneWidget); // jenis terisi
+    expect(find.byKey(const Key('simpan')), findsOneWidget);
+  });
 }

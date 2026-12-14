@@ -13,7 +13,12 @@ class HalamanPengajuan extends StatefulWidget {
     required this.layanan,
     required this.uid,
     required this.kendaraan,
+    this.onCatat,
   });
+
+  /// Aksi "Catat ke Riwayat" untuk pengajuan Disetujui (disediakan main.dart
+  /// agar halaman ini tidak mengimpor form yang ada di main).
+  final void Function(Pengajuan p)? onCatat;
   final LayananData layanan;
   final String uid;
   final List<Kendaraan> kendaraan;
@@ -182,13 +187,31 @@ class _HalamanPengajuanState extends State<HalamanPengajuan> {
                 children: [
                   for (final p in s.data!)
                     Card(
-                      child: ListTile(
-                        title: Text(p.jenis),
-                        subtitle: Text(
-                          '${_tgl(p.tanggal)} · ${p.namaKendaraan}'
-                          '${p.catatanAdmin.isEmpty ? '' : '\nCatatan pengelola: ${p.catatanAdmin}'}',
-                        ),
-                        trailing: LencanaStatusPengajuan(p.status),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ListTile(
+                            title: Text(p.jenis),
+                            subtitle: Text(
+                              '${_tgl(p.tanggal)} · ${p.namaKendaraan}'
+                              '${p.catatanAdmin.isEmpty ? '' : '\nCatatan pengelola: ${p.catatanAdmin}'}',
+                            ),
+                            trailing: LencanaStatusPengajuan(p.status),
+                          ),
+                          if (p.status == 'Disetujui' && widget.onCatat != null)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: OutlinedButton.icon(
+                                  key: Key('catat-${p.refId}'),
+                                  onPressed: () => widget.onCatat!(p),
+                                  icon: const Icon(Icons.receipt_long_outlined),
+                                  label: const Text('Catat ke Riwayat'),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                 ],

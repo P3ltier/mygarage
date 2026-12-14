@@ -167,10 +167,10 @@ MyGarage tidak punya alur persetujuan pada catatan servis, sehingga pagar operas
 
 | Peran | Antarmuka | Fitur utama |
 |---|---|---|
-| **Pemilik** (`pemilik`) | Beranda + Riwayat Servis | Catat/Ubah/Hapus riwayat, pengingat servis, cari & filter, **Ajukan Servis** (form + status pengajuan) |
+| **Pemilik** (`pemilik`) | Beranda + Riwayat Servis | Catat/Ubah/Hapus riwayat, pengingat servis, cari & filter, **Ajukan Servis** (form + status pengajuan; yang sudah `Disetujui` bisa langsung dicatat ke Riwayat dengan jenis & tanggal terisi) |
 | **Pengelola** (`admin`) | Panel Pengelola (2 tab) | **Dashboard Bisnis** (Total Pengajuan, Perlu Keputusan, Tingkat Persetujuan, Disetujui, utilisasi per jenis servis) dan **Persetujuan** (Setujui / Tolak lintas pengguna) |
 
-Alur end-to-end: pemilik mengirim pengajuan (status `Menunggu`) → admin memutuskan. Penolakan **wajib alasan ≥ 5 karakter**, diperiksa di layanan dan di dialog; persetujuan boleh membawa catatan. Pemilik membaca keputusan + `Catatan pengelola` di halaman Ajukan Servis.
+Alur end-to-end: pemilik mengirim pengajuan (status `Menunggu`) → admin memutuskan. Penolakan **wajib alasan ≥ 5 karakter**, diperiksa di layanan dan di dialog; persetujuan boleh membawa catatan. Pemilik membaca keputusan + `Catatan pengelola` di halaman Ajukan Servis. Pengajuan `Disetujui` menampilkan tombol **Catat ke Riwayat** yang membuka form Tambah dengan jenis & tanggal sudah terisi — pemilik hanya mengisi kilometer dan biaya, jadi riwayat tetap berisi biaya nyata (bukan 0).
 
 **Mengaktifkan akun admin** — sengaja tidak bisa dari aplikasi (anti *privilege escalation*):
 
@@ -192,7 +192,7 @@ Alur end-to-end: pemilik mengirim pengajuan (status `Menunggu`) → admin memutu
 | `lib/services/layanan_firestore.dart` | Satu pintu ke database: `LayananData` (abstrak), `LayananFirestore`, `LayananMemori` (untuk widget test tanpa Firebase) |
 | `firestore.rules` | Security Rules yang dipublikasi di Console (kepemilikan + RBAC) |
 | `firebase.json`, `.firebaserc` | Konfigurasi Firebase Hosting + pin project `mygarage-b7458` |
-| `test/` | 107 test: unit validasi, unit auth, form K01–K14, status pengingat, Firestore F01–F12, kendaraan KDR/PK/V, ubah/hapus U01–U08, ringkasan + cari/filter R01–R04, profil P01–P02, filter unit, alur A1–A5, pengajuan P01–P08, KPI K01–K05, multi-role M01–M06, integrasi peran W01–W02, model, golden screenshot |
+| `test/` | 108 test: unit validasi, unit auth, form K01–K14, status pengingat, Firestore F01–F12, kendaraan KDR/PK/V, ubah/hapus U01–U08, ringkasan + cari/filter R01–R04, profil P01–P02, filter unit, alur A1–A5, pengajuan P01–P08, KPI K01–K05, multi-role M01–M06, integrasi peran W01–W03, model, golden screenshot |
 
 ## Cara menjalankan
 
@@ -213,10 +213,10 @@ Untuk melihat tampilan mobile di browser: Chrome → F12 → Toggle device toolb
 
 ```bash
 flutter analyze   # No issues found
-flutter test      # 107 kasus, semua lulus
+flutter test      # 108 kasus, semua lulus
 ```
 
-Rincian: 8 unit `periksaCatatan` (termasuk kilometer) · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 12 widget form K01–K12 · 2 widget form K13–K14 (kilometer) · 6 unit `periksaKendaraan` PK01–PK06 · 12 test Firestore F01–F12 · 2 unit kendaraan per akun KDR01–KDR02 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 2 widget profil P01–P02 · 2 widget ubah kendaraan V01–V02 · 10 unit `saringRiwayat`/`hitungPerTahun` · 5 flow A1–A5 · 8 layanan pengajuan P01–P08 · 5 unit KPI K01–K05 · 6 widget multi-role M01–M06 · 2 integrasi peran W01–W02 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
+Rincian: 8 unit `periksaCatatan` (termasuk kilometer) · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 12 widget form K01–K12 · 2 widget form K13–K14 (kilometer) · 6 unit `periksaKendaraan` PK01–PK06 · 12 test Firestore F01–F12 · 2 unit kendaraan per akun KDR01–KDR02 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 2 widget profil P01–P02 · 2 widget ubah kendaraan V01–V02 · 10 unit `saringRiwayat`/`hitungPerTahun` · 5 flow A1–A5 · 8 layanan pengajuan P01–P08 · 5 unit KPI K01–K05 · 6 widget multi-role M01–M06 · 3 integrasi peran W01–W03 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
 
 ### Tabel uji Cloud Firestore
 
