@@ -86,9 +86,11 @@ String? periksaKendaraan(
 }
 
 /// K4 — status pengingat: MERAH bila >= 3 bulan sejak servis terakhir.
+/// `kosong` dipakai saat pemilik belum punya servis *rutin* (mis. baru ganti aki).
 (bool waktunyaServis, String keterangan) statusPengingat(
-    DateTime? terakhir, DateTime hariIni) {
-  if (terakhir == null) return (true, 'Belum ada catatan servis');
+    DateTime? terakhir, DateTime hariIni,
+    {String kosong = 'Belum ada catatan servis'}) {
+  if (terakhir == null) return (true, kosong);
   int bulan =
       (hariIni.year - terakhir.year) * 12 + hariIni.month - terakhir.month;
   if (hariIni.day < terakhir.day) bulan -= 1;
@@ -97,6 +99,17 @@ String? periksaKendaraan(
         'Terakhir: ${formatTanggal(terakhir)} — sudah $bulan bulan');
   }
   return (false, 'Servis terakhir: ${formatTanggal(terakhir)}');
+}
+
+/// Tanggal servis rutin terakhir. Perbaikan lain (ganti aki, servis rem)
+/// sengaja tidak mereset pengingat 3 bulan.
+DateTime? tanggalRutinTerakhir(List<CatatanServis> catatan) {
+  DateTime? terakhir;
+  for (final c in catatan) {
+    if (!c.rutin) continue;
+    if (terakhir == null || c.tanggal.isAfter(terakhir)) terakhir = c.tanggal;
+  }
+  return terakhir;
 }
 
 // ============================================================
@@ -1148,7 +1161,11 @@ class KontenBeranda extends StatelessWidget {
     final DateTime? terakhir = catatan.isEmpty
         ? null
         : catatan.map((c) => c.tanggal).reduce((a, b) => a.isAfter(b) ? a : b);
-    final (waktunya, ket) = statusPengingat(terakhir, DateTime.now());
+    final (waktunya, ket) = statusPengingat(
+        tanggalRutinTerakhir(catatan), DateTime.now(),
+        kosong: catatan.isEmpty
+            ? 'Belum ada catatan servis'
+            : 'Belum ada servis rutin');
     final bool web = MediaQuery.of(context).size.width >= 900;
 
     final kartuStatus = Container(
@@ -2121,6 +2138,7 @@ class _HalamanTambahCatatanState extends State<HalamanTambahCatatan> {
   String? _galatBiaya;
   String? _galatKilometer;
   String? _idKendaraan;
+  bool _rutin = true;
   bool _menyimpan = false;
 
   @override
@@ -2140,6 +2158,7 @@ class _HalamanTambahCatatanState extends State<HalamanTambahCatatan> {
     }
     _idKendaraan = e?.idKendaraan ??
         (widget.kendaraan.isEmpty ? null : widget.kendaraan.first.idKendaraan);
+    _rutin = e?.rutin ?? true;
   }
 
   @override
@@ -2186,6 +2205,7 @@ class _HalamanTambahCatatanState extends State<HalamanTambahCatatan> {
       idPengguna: widget.edit?.idPengguna,
       idKendaraan: kendaraan?.idKendaraan,
       namaKendaraan: kendaraan?.namaKendaraan,
+      rutin: _rutin,
     );
     final simpan = widget.simpan;
     if (simpan != null) {
@@ -2271,6 +2291,23 @@ class _HalamanTambahCatatanState extends State<HalamanTambahCatatan> {
                 suffixIcon:
                     const Icon(Icons.calendar_today, size: 20, color: kTeksSekunder),
               ),
+              const SizedBox(height: kJarakM),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SegmentedButton<bool>(
+                  key: const Key('kategori'),
+                  segments: const [
+                    ButtonSegment(value: true, label: Text('Servis Rutin')),
+                    ButtonSegment(value: false, label: Text('Servis Lainnya')),
+                  ],
+                  selected: {_rutin},
+                  onSelectionChanged: (s) => setState(() => _rutin = s.first),
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                  'Hanya "Servis Rutin" yang mengulang pengingat 3 bulan.',
+                  style: TextStyle(fontSize: 12, color: kTeksSekunder)),
               const SizedBox(height: kJarakM),
               InputField(
                 fieldKey: const Key('kilometer'),

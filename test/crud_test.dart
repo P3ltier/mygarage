@@ -113,6 +113,7 @@ void main() {
           tester.widget<TextFormField>(find.byKey(const Key('biaya')));
       expect(biayaField.controller!.text, '250000'); // data lama terisi
       await tester.enterText(find.byKey(const Key('biaya')), '300000');
+      await tester.ensureVisible(find.byKey(const Key('simpan')));
       await tester.tap(find.byKey(const Key('simpan')));
       await tester.pumpAndSettle();
       expect(find.text('Catatan servis diperbarui'), findsOneWidget);

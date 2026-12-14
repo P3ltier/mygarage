@@ -96,6 +96,7 @@ class CatatanServis {
     this.idPengguna,
     this.idKendaraan,
     this.namaKendaraan,
+    this.rutin = true,
   }) : id = id ?? DateTime.now().microsecondsSinceEpoch;
 
   final int id;
@@ -117,6 +118,10 @@ class CatatanServis {
   final String? idKendaraan;
   final String? namaKendaraan;
 
+  /// Servis rutin (berkala) — hanya catatan ini yang mereset pengingat 3 bulan.
+  /// Dokumen lama tanpa field ini dibaca sebagai `true` agar perilaku lama tetap.
+  final bool rutin;
+
   /// Doc ID di Firestore = id.toString() (id int dipertahankan agar mode Ubah
   /// dan test lama tidak berubah).
   Map<String, dynamic> toMap() => {
@@ -128,6 +133,7 @@ class CatatanServis {
         'tanggal': Timestamp.fromDate(tanggal),
         'kilometer': kilometer,
         'biaya': biaya,
+        'rutin': rutin,
       };
 
   factory CatatanServis.fromMap(Map<String, dynamic> m, {String? idDokumen}) =>
@@ -141,6 +147,7 @@ class CatatanServis {
         tanggal: (m['tanggal'] as Timestamp?)?.toDate() ?? DateTime(2000),
         kilometer: (m['kilometer'] as num?)?.toInt(),
         biaya: (m['biaya'] as num?)?.toInt() ?? 0,
+        rutin: m['rutin'] as bool? ?? true,
       );
 
   /// Padanan `bisaDiubah` modul: MyGarage tidak punya status persetujuan,
@@ -157,6 +164,7 @@ class CatatanServis {
         tanggal: tanggal,
         kilometer: kilometer,
         biaya: biaya,
+        rutin: rutin,
       );
 }
 

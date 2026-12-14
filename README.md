@@ -13,7 +13,7 @@
 
 ## Deskripsi
 
-Pemilik kendaraan saat ini mengandalkan nota kertas yang mudah hilang dan ingatan untuk jadwal servis. Akibatnya perawatan telat dan biaya perbaikan membengkak. MyGarage menggantinya dengan buku servis digital: setiap selesai dari bengkel, pengguna mencatat jenis perbaikan, tanggal, kilometer, dan biaya — aplikasi menampilkan riwayat terurut dan indikator pengingat (hijau = sudah servis, merah = sudah ≥3 bulan sejak servis terakhir).
+Pemilik kendaraan saat ini mengandalkan nota kertas yang mudah hilang dan ingatan untuk jadwal servis. Akibatnya perawatan telat dan biaya perbaikan membengkak. MyGarage menggantinya dengan buku servis digital: setiap selesai dari bengkel, pengguna mencatat jenis perbaikan, tanggal, kilometer, dan biaya — aplikasi menampilkan riwayat terurut dan indikator pengingat (hijau = sudah servis, merah = sudah ≥3 bulan sejak **servis rutin** terakhir).
 
 ## Fitur (MVP)
 
@@ -75,6 +75,7 @@ servis/{id_catatan}             Doc ID = id_catatan (seed: {uid}_{id_catatan})
   tanggal:       timestamp
   kilometer:     number?        (opsional)
   biaya:         number         (rupiah)
+  rutin:         boolean        <- true = servis berkala; hanya ini yang mereset pengingat
   dibuat_pada:   timestamp      <- tidak berubah saat Ubah
   diubah_pada:   timestamp?     <- diisi server setiap Ubah (update())
 
@@ -96,6 +97,10 @@ Setiap pengguna hanya melihat catatannya sendiri: query memakai satu `.where('id
 ### Aturan bisnis: tolak catatan ganda
 
 Satu jenis servis tidak boleh dicatat dua kali pada tanggal yang sama oleh pengguna yang sama (adaptasi aturan "tolak jadwal bentrok" pada studi kasus modul). Pelanggaran ditolak sebelum menulis dokumen dan ditampilkan sebagai SnackBar merah; form tetap terbuka dengan isian utuh.
+
+### Aturan bisnis: hanya servis rutin yang mengulang pengingat
+
+Form Tambah/Ubah punya pilihan **Servis Rutin** (bawaan) atau **Servis Lainnya** (`field rutin`). Pengingat 3 bulan di Beranda dihitung dari `tanggalRutinTerakhir()` — hanya catatan ber-`rutin: true`. Jadi mengganti aki atau memperbaiki rem tidak akan mematikan lampu merah "Waktunya Servis"; sebaliknya, servis berkala seperti ganti oli tetap mereset hitungan. "Servis Terakhir" di ringkasan tetap menampilkan tanggal catatan terbaru apa pun jenisnya. Dokumen lama tanpa field `rutin` dibaca sebagai `true` agar perilaku sebelumnya tidak berubah.
 
 ### Security Rules
 
@@ -192,7 +197,7 @@ Alur end-to-end: pemilik mengirim pengajuan (status `Menunggu`) → admin memutu
 | `lib/services/layanan_firestore.dart` | Satu pintu ke database: `LayananData` (abstrak), `LayananFirestore`, `LayananMemori` (untuk widget test tanpa Firebase) |
 | `firestore.rules` | Security Rules yang dipublikasi di Console (kepemilikan + RBAC) |
 | `firebase.json`, `.firebaserc` | Konfigurasi Firebase Hosting + pin project `mygarage-b7458` |
-| `test/` | 108 test: unit validasi, unit auth, form K01–K14, status pengingat, Firestore F01–F12, kendaraan KDR/PK/V, ubah/hapus U01–U08, ringkasan + cari/filter R01–R04, profil P01–P02, filter unit, alur A1–A5, pengajuan P01–P08, KPI K01–K05, multi-role M01–M06, integrasi peran W01–W03, model, golden screenshot |
+| `test/` | 115 test: unit validasi, unit auth, form K01–K14, status pengingat + servis rutin, Firestore F01–F12, kendaraan KDR/PK/V, ubah/hapus U01–U08, ringkasan + cari/filter R01–R04, profil P01–P02, filter unit, alur A1–A5, pengajuan P01–P08, KPI K01–K05, multi-role M01–M06, integrasi peran W01–W03, model, golden screenshot |
 
 ## Cara menjalankan
 
@@ -213,10 +218,10 @@ Untuk melihat tampilan mobile di browser: Chrome → F12 → Toggle device toolb
 
 ```bash
 flutter analyze   # No issues found
-flutter test      # 108 kasus, semua lulus
+flutter test      # 115 kasus, semua lulus
 ```
 
-Rincian: 8 unit `periksaCatatan` (termasuk kilometer) · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 12 widget form K01–K12 · 2 widget form K13–K14 (kilometer) · 6 unit `periksaKendaraan` PK01–PK06 · 12 test Firestore F01–F12 · 2 unit kendaraan per akun KDR01–KDR02 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 2 widget profil P01–P02 · 2 widget ubah kendaraan V01–V02 · 10 unit `saringRiwayat`/`hitungPerTahun` · 5 flow A1–A5 · 8 layanan pengajuan P01–P08 · 5 unit KPI K01–K05 · 6 widget multi-role M01–M06 · 3 integrasi peran W01–W03 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
+Rincian: 8 unit `periksaCatatan` (termasuk kilometer) · 3 unit validasi login + pesan galat · 5 widget login L01–L05 · 3 unit `statusPengingat` · 7 unit servis rutin (`tanggalRutinTerakhir`, field `rutin`, pesan kosong) · 12 widget form K01–K12 · 2 widget form K13–K14 (kilometer) · 6 unit `periksaKendaraan` PK01–PK06 · 12 test Firestore F01–F12 · 2 unit kendaraan per akun KDR01–KDR02 · 8 test ubah/hapus U01–U08 · 4 widget ringkasan + cari/filter R01–R04 · 2 widget profil P01–P02 · 2 widget ubah kendaraan V01–V02 · 10 unit `saringRiwayat`/`hitungPerTahun` · 5 flow A1–A5 · 8 layanan pengajuan P01–P08 · 5 unit KPI K01–K05 · 6 widget multi-role M01–M06 · 3 integrasi peran W01–W03 · 1 unit `toMap`/`fromMap` · 1 golden screenshot (4 layar 412×917).
 
 ### Tabel uji Cloud Firestore
 

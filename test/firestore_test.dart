@@ -159,6 +159,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.enterText(find.byKey(const Key('jenis')), jenis);
         await tester.enterText(find.byKey(const Key('biaya')), '150000');
+        await tester.ensureVisible(find.byKey(const Key('simpan')));
         await tester.tap(find.byKey(const Key('simpan')));
         await tester.pumpAndSettle();
       }
@@ -175,7 +176,11 @@ void main() {
       expect(find.text('Catatan servis untuk tanggal ini sudah ada'),
           findsOneWidget);
       expect(find.byKey(const Key('simpan')), findsOneWidget); // form terbuka
+      // SnackBar menutupi tombol Batal; tunggu ia menutup sendiri dulu.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
       // Bukti UI: form ditutup → Riwayat hanya punya SATU kartu (doc tidak bertambah).
+      await tester.ensureVisible(find.byKey(const Key('batal')));
       await tester.tap(find.byKey(const Key('batal')));
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
