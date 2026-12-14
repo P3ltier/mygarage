@@ -41,6 +41,16 @@ abstract class LayananData {
   Future<void> hapusCatatan(CatatanServis c, {required String uid});
 
   Stream<List<CatatanServis>> streamCatatanSaya({required String uid});
+
+  Stream<List<Pengajuan>> streamPengajuanSaya({required String uid});
+  Stream<List<Pengajuan>> streamSemuaPengajuan();
+  Future<void> tambahPengajuan(Pengajuan p, {required String uid});
+  Future<void> putuskanPengajuan({
+    required String idPengajuan,
+    required String statusBaru,
+    String catatanAdmin = '',
+    required String uidAdmin,
+  });
 }
 
 class CatatanDuplikatException implements Exception {
@@ -99,6 +109,8 @@ class LayananFirestore implements LayananData {
 
   CollectionReference<Map<String, dynamic>> get _servis =>
       _db.collection('servis');
+  CollectionReference<Map<String, dynamic>> get _pengajuan =>
+      _db.collection('pengajuan');
 
   @override
   Future<void> simpanPenggunaSaatLogin({
@@ -240,7 +252,77 @@ class LayananFirestore implements LayananData {
           .map((s) => _urutkan(s.docs
               .map((d) => CatatanServis.fromMap(d.data(), idDokumen: d.id))
               .toList()));
+
+  List<Pengajuan> _petaPengajuan(QuerySnapshot<Map<String, dynamic>> s) =>
+      (s.docs.map((d) => Pengajuan.fromMap(d.data(), idDokumen: d.id)).toList())
+        ..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+
+  @override
+  Stream<List<Pengajuan>> streamPengajuanSaya({required String uid}) =>
+      _pengajuan
+          .where('id_pengguna', isEqualTo: uid)
+          .snapshots()
+          .map(_petaPengajuan);
+
+  // Tanpa where: tidak butuh composite index.
+  @override
+  Stream<List<Pengajuan>> streamSemuaPengajuan() =>
+      _pengajuan.snapshots().map(_petaPengajuan);
+
+  @override
+  Future<void> tambahPengajuan(Pengajuan p, {required String uid}) =>
+      _pengajuan.doc(p.refId).set({
+        ...p.denganPemilik(uid).toMap(),
+        'status': 'Menunggu',
+        'catatan_admin': '',
+        'dibuat_pada': FieldValue.serverTimestamp(),
+      });
+
+  @override
+  Future<void> putuskanPengajuan({
+    required String idPengajuan,
+    required String statusBaru,
+    String catatanAdmin = '',
+    required String uidAdmin,
+  }) async {
+    _validasiKeputusan(statusBaru, catatanAdmin);
+    final u = await _db.collection('users').doc(uidAdmin).get();
+    final admin = u.exists ? Pengguna.fromMap(u.data()!) : null;
+    if (admin == null || !admin.adalahAdmin) throw _bukanAdmin();
+    final ref = _pengajuan.doc(idPengajuan);
+    final snap = await ref.get();
+    if (!snap.exists) throw _pengajuanHilang();
+    final statusLama = snap.data()?['status'];
+    if (statusLama != 'Menunggu') throw _sudahDiputuskan(statusLama);
+    await ref.update({
+      'status': statusBaru,
+      'catatan_admin': catatanAdmin.trim(),
+      'diputuskan_oleh':
+          admin.namaLengkap.isNotEmpty ? admin.namaLengkap : admin.email,
+      'diputuskan_pada': FieldValue.serverTimestamp(),
+    });
+  }
 }
+
+/// Validasi 1–2 keputusan: murni lokal, tanpa jaringan.
+void _validasiKeputusan(String statusBaru, String catatanAdmin) {
+  if (statusBaru != 'Disetujui' && statusBaru != 'Ditolak') {
+    throw OperasiDitolakException(
+        'Status keputusan hanya boleh Disetujui atau Ditolak.');
+  }
+  if (statusBaru == 'Ditolak' && catatanAdmin.trim().length < 5) {
+    throw OperasiDitolakException(
+        'Alasan penolakan wajib diisi minimal 5 karakter.');
+  }
+}
+
+OperasiDitolakException _bukanAdmin() => OperasiDitolakException(
+    'Aksi ini hanya dapat dilakukan oleh akun pengelola (admin).');
+OperasiDitolakException _pengajuanHilang() => OperasiDitolakException(
+    'Pengajuan sudah tidak ada. Mungkin dibatalkan pemohon.');
+OperasiDitolakException _sudahDiputuskan(Object? statusLama) =>
+    OperasiDitolakException(
+        'Pengajuan sudah berstatus "$statusLama" dan tidak dapat diputuskan ulang.');
 
 /// Pengganti Firestore saat widget test: semua data di memori.
 class LayananMemori implements LayananData {
@@ -251,6 +333,7 @@ class LayananMemori implements LayananData {
   final _kendaraan = <String, Kendaraan>{}; // per uid
   final _pengguna = <String, Pengguna>{};
   final _catatan = <String, List<CatatanServis>>{}; // per uid
+  final _pengajuan = <Pengajuan>[]; // satu list; idPengguna membedakan
   final _sudahDitanam = <String>{};
   final _berubah = StreamController<void>.broadcast();
 
@@ -357,4 +440,59 @@ class LayananMemori implements LayananData {
   @override
   Stream<List<CatatanServis>> streamCatatanSaya({required String uid}) =>
       _pantau(() => _urutkan(List.of(_catatan[uid] ?? const <CatatanServis>[])));
+
+  List<Pengajuan> _urutkanPengajuan(List<Pengajuan> d) =>
+      d..sort((a, b) => b.tanggal.compareTo(a.tanggal));
+
+  @override
+  Stream<List<Pengajuan>> streamPengajuanSaya({required String uid}) => _pantau(
+      () => _urutkanPengajuan(
+          _pengajuan.where((p) => p.idPengguna == uid).toList()));
+
+  @override
+  Stream<List<Pengajuan>> streamSemuaPengajuan() =>
+      _pantau(() => _urutkanPengajuan(List.of(_pengajuan)));
+
+  @override
+  Future<void> tambahPengajuan(Pengajuan p, {required String uid}) async {
+    _pengajuan.add(p.denganPemilik(uid).denganKeputusan(statusBaru: 'Menunggu'));
+    _berubah.add(null);
+  }
+
+  @override
+  Future<void> putuskanPengajuan({
+    required String idPengajuan,
+    required String statusBaru,
+    String catatanAdmin = '',
+    required String uidAdmin,
+  }) async {
+    _validasiKeputusan(statusBaru, catatanAdmin);
+    if (_pengguna[uidAdmin]?.adalahAdmin != true) throw _bukanAdmin();
+    final i = _pengajuan.indexWhere((p) => p.refId == idPengajuan);
+    if (i < 0) throw _pengajuanHilang();
+    final lama = _pengajuan[i];
+    if (!lama.menunggu) throw _sudahDiputuskan(lama.status);
+    _pengajuan[i] = lama.denganKeputusan(
+        statusBaru: statusBaru, catatan: catatanAdmin.trim());
+    _berubah.add(null);
+  }
+
+  /// Helper khusus test: di produksi admin hanya di-set dari Console.
+  void jadikanAdmin(String uid) {
+    final p = _pengguna[uid];
+    _pengguna[uid] = p == null
+        ? Pengguna(
+            idPengguna: uid,
+            namaLengkap: 'Admin Uji',
+            email: 'admin@uji.test',
+            peran: 'admin')
+        : Pengguna(
+            idPengguna: p.idPengguna,
+            namaLengkap: p.namaLengkap,
+            email: p.email,
+            nomorTelepon: p.nomorTelepon,
+            peran: 'admin',
+            dibuatPada: p.dibuatPada);
+    _berubah.add(null);
+  }
 }

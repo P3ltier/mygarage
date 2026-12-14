@@ -36,6 +36,8 @@ class Pengguna {
         peran: m['peran'] as String? ?? 'pemilik',
         dibuatPada: (m['dibuat_pada'] as Timestamp?)?.toDate(),
       );
+
+  bool get adalahAdmin => peran.trim().toLowerCase() == 'admin';
 }
 
 class Kendaraan {
@@ -156,6 +158,75 @@ class CatatanServis {
         kilometer: kilometer,
         biaya: biaya,
       );
+}
+
+/// Pengajuan servis dari pemilik, diputuskan admin. Doc ID = auto-ID.
+class Pengajuan {
+  Pengajuan({
+    required this.jenis,
+    required this.tanggal,
+    required this.namaKendaraan,
+    this.keluhan = '',
+    int? id,
+    this.idDokumen,
+    this.idPengguna,
+    this.status = 'Menunggu',
+    this.catatanAdmin = '',
+  }) : id = id ?? DateTime.now().microsecondsSinceEpoch;
+
+  final int id;
+  final String? idDokumen;
+  String get refId => idDokumen ?? '$id';
+  final String jenis;
+  final DateTime tanggal;
+  final String namaKendaraan;
+  final String keluhan;
+  final String? idPengguna;
+  final String status; // 'Menunggu' | 'Disetujui' | 'Ditolak'
+  final String catatanAdmin;
+  bool get menunggu => status == 'Menunggu';
+
+  Map<String, dynamic> toMap() => {
+        'id_pengajuan': id,
+        if (idPengguna != null) 'id_pengguna': idPengguna,
+        'jenis': jenis,
+        'tanggal': Timestamp.fromDate(tanggal),
+        'nama_kendaraan': namaKendaraan,
+        'keluhan': keluhan,
+        'status': status,
+        'catatan_admin': catatanAdmin,
+      };
+
+  factory Pengajuan.fromMap(Map<String, dynamic> m, {String? idDokumen}) =>
+      Pengajuan(
+        id: (m['id_pengajuan'] as num?)?.toInt(),
+        idDokumen: idDokumen,
+        idPengguna: m['id_pengguna'] as String?,
+        jenis: m['jenis'] as String? ?? '',
+        tanggal: (m['tanggal'] as Timestamp?)?.toDate() ?? DateTime(2000),
+        namaKendaraan: m['nama_kendaraan'] as String? ?? '',
+        keluhan: m['keluhan'] as String? ?? '',
+        status: m['status'] as String? ?? 'Menunggu',
+        catatanAdmin: m['catatan_admin'] as String? ?? '',
+      );
+
+  Pengajuan _salin({String? uid, String? statusBaru, String? catatan}) =>
+      Pengajuan(
+        id: id,
+        idDokumen: idDokumen,
+        idPengguna: uid ?? idPengguna,
+        jenis: jenis,
+        tanggal: tanggal,
+        namaKendaraan: namaKendaraan,
+        keluhan: keluhan,
+        status: statusBaru ?? status,
+        catatanAdmin: catatan ?? catatanAdmin,
+      );
+
+  Pengajuan denganPemilik(String uid) => _salin(uid: uid);
+
+  Pengajuan denganKeputusan({required String statusBaru, String catatan = ''}) =>
+      _salin(statusBaru: statusBaru, catatan: catatan);
 }
 
 /// Master data kendaraan yang di-seed sekali saat collection kosong.

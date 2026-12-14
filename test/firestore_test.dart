@@ -274,7 +274,26 @@ class _LayananUji implements LayananData {
   @override
   Stream<List<CatatanServis>> streamCatatanSaya({required String uid}) =>
       _stream;
+  @override
+  Stream<List<Pengajuan>> streamPengajuanSaya({required String uid}) =>
+      throw UnimplementedError();
+
+  @override
+  Stream<List<Pengajuan>> streamSemuaPengajuan() => throw UnimplementedError();
+
+  @override
+  Future<void> tambahPengajuan(Pengajuan p, {required String uid}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> putuskanPengajuan(
+          {required String idPengajuan,
+          required String statusBaru,
+          String catatanAdmin = '',
+          required String uidAdmin}) =>
+      throw UnimplementedError();
 }
+
 
 /// Meniru .snapshots() Firestore: satu stream hanya boleh satu listener.
 class _LayananSatuListener implements LayananData {
@@ -321,4 +340,23 @@ class _LayananSatuListener implements LayananData {
   @override
   Stream<List<CatatanServis>> streamCatatanSaya({required String uid}) =>
       Stream.value(const <CatatanServis>[]);
+  @override
+  Stream<List<Pengajuan>> streamPengajuanSaya({required String uid}) =>
+      throw UnimplementedError();
+
+  @override
+  Stream<List<Pengajuan>> streamSemuaPengajuan() => throw UnimplementedError();
+
+  @override
+  Future<void> tambahPengajuan(Pengajuan p, {required String uid}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> putuskanPengajuan(
+          {required String idPengajuan,
+          required String statusBaru,
+          String catatanAdmin = '',
+          required String uidAdmin}) =>
+      throw UnimplementedError();
 }
+

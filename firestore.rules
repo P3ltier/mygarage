@@ -8,8 +8,23 @@ service cloud.firestore {
       return sudahMasuk() && data.id_pengguna == request.auth.uid;
     }
 
+    // RBAC: peran dibaca dari users/{uid}, bukan dari klaim klien.
+    // Admin ditetapkan sadar lewat Console — aplikasi tidak boleh menaikkan peran.
+    function adalahAdmin() {
+      return sudahMasuk()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid))
+             .data.peran == 'admin';
+    }
+
     match /users/{uid} {
-      allow read, write: if sudahMasuk() && request.auth.uid == uid;
+      allow read: if sudahMasuk() && (request.auth.uid == uid || adalahAdmin());
+      // Anti privilege-escalation: daftar tidak boleh langsung sebagai admin.
+      allow create: if sudahMasuk() && request.auth.uid == uid
+                    && request.resource.data.peran != 'admin';
+      // Peran tidak boleh diubah sendiri; penanda sudah_ditanam tetap lolos.
+      allow update: if sudahMasuk() && request.auth.uid == uid
+                    && request.resource.data.peran == resource.data.peran;
     }
 
     // Doc ID = uid pengguna: satu kendaraan per akun.
@@ -24,6 +39,23 @@ service cloud.firestore {
       allow update: if pemilik(resource.data)
                     && request.resource.data.id_pengguna == resource.data.id_pengguna;
       allow delete: if pemilik(resource.data);
+    }
+
+    // Pengajuan servis: pemohon membuat & membatalkan selama Menunggu,
+    // admin memutuskan Menunggu -> Disetujui/Ditolak beserta catatan.
+    match /pengajuan/{idPengajuan} {
+      allow create: if pemilik(request.resource.data)
+                    && request.resource.data.status == 'Menunggu';
+      allow read: if sudahMasuk();
+      allow update: if (pemilik(resource.data)
+                        && resource.data.status == 'Menunggu'
+                        && request.resource.data.status == 'Menunggu')
+                    || (adalahAdmin()
+                        && resource.data.status == 'Menunggu'
+                        && (request.resource.data.status == 'Disetujui'
+                            || request.resource.data.status == 'Ditolak'));
+      allow delete: if pemilik(resource.data)
+                    && resource.data.status == 'Menunggu';
     }
   }
 }
